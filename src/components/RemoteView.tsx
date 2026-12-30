@@ -39,13 +39,14 @@ import { playSound, triggerHaptic } from '../lib/audio';
 
 interface Props {
   initialCode: string;
+  initialBrokerIndex?: number;
   connectionStatus: ConnectionStatus;
   statusDetail: string;
   latencyMs: number | null;
   snapshot: SyncedStateSnapshot | null;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
-  onConnect: (code: string) => void;
+  onConnect: (code: string, brokerIdx?: number) => void;
   onDisconnect: () => void;
   onSend: (msg: PeerMessage) => void;
   onGoHome: () => void;
@@ -53,6 +54,7 @@ interface Props {
 
 export const RemoteView: React.FC<Props> = ({
   initialCode,
+  initialBrokerIndex,
   connectionStatus,
   statusDetail,
   latencyMs,
@@ -75,7 +77,7 @@ export const RemoteView: React.FC<Props> = ({
   useEffect(() => {
     if (initialCode && connectionStatus === 'idle') {
       setCodeInput(initialCode);
-      onConnect(initialCode);
+      onConnect(initialCode, initialBrokerIndex);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialCode]);
@@ -211,7 +213,7 @@ export const RemoteView: React.FC<Props> = ({
         </div>
 
         <div className="text-center text-[11px] text-slate-500">
-          Direct peer-to-peer WebRTC link · Works over Wi-Fi or mobile data
+          AES-256-GCM encrypted wireless relay · Works over Wi-Fi, 4G/5G &amp; firewalls
         </div>
       </div>
     );

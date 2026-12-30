@@ -6,7 +6,7 @@ A GitHub Pages deployable, privacy-first web application that turns any two scre
 
 ## Key Features
 
-- **Two-Device Wireless Pairing (Zero Backend):** Uses WebRTC via PeerJS with instant **QR code** scanning or a **6-character room code** (`?role=remote&code=XXXXXX`). Includes a full **Solo single-device keyboard fallback**.
+- **Two-Device Wireless Pairing (Zero Backend):** Uses an **AES-256-GCM encrypted MQTT-over-WSS relay** (multi-broker automatic failover: EMQX, HiveMQ, Mosquitto) with instant **QR code** scanning or a **6-character room code** (`?role=remote&code=XXXXXX`). Works reliably across Wi-Fi, 4G/5G mobile data, and strict firewalls. Includes a full **Solo single-device keyboard fallback**.
 - **Smart 3-Tier Screen Calibration:**
   1. Auto-estimate from CSS viewport, DPR & device profile
   2. Manual diagonal size entry (`in` / `cm`) + quick presets

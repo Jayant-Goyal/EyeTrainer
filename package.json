@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "lucide-react": "^1.97.0",
+    "mqtt": "^5.18.1",
     "peerjs": "^1.5.5",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

@@ -181,6 +181,7 @@ export default function App() {
   const [connStatus, setConnStatus] = useState<ConnectionStatus>('idle');
   const [connDetail, setConnDetail] = useState('');
   const [roomCode, setRoomCode] = useState('');
+  const [relayBrokerIdx, setRelayBrokerIdx] = useState(0);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [remoteSnapshot, setRemoteSnapshot] = useState<SyncedStateSnapshot | null>(null);
 
@@ -1108,14 +1109,16 @@ export default function App() {
       },
       onMessage: (msg) => msgHandlerRef.current(msg),
       onLatency: (rtt) => setLatencyMs(rtt),
+      onBrokerReady: (idx) => setRelayBrokerIdx(idx),
     });
     peerRef.current = link;
     link.startHost();
     setRoomCode(link.roomCode);
+    setRelayBrokerIdx(link.brokerIndex);
     setRole('display');
   }, []);
 
-  const connectRemote = useCallback((code: string) => {
+  const connectRemote = useCallback((code: string, brokerIdx?: number) => {
     peerRef.current?.cleanup();
     const link = new PeerLink('remote', {
       onStatus: (st, detail) => {
@@ -1126,7 +1129,7 @@ export default function App() {
       onLatency: (rtt) => setLatencyMs(rtt),
     });
     peerRef.current = link;
-    link.connectToHost(code);
+    link.connectToHost(code, brokerIdx);
     setRoomCode(code);
   }, []);
 
@@ -1211,7 +1214,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [activeMode, handleAnswer, handleControl, role]);
 
-  const remoteUrl = useMemo(() => (roomCode ? buildRemoteJoinUrl(roomCode) : ''), [roomCode]);
+  const remoteUrl = useMemo(() => (roomCode ? buildRemoteJoinUrl(roomCode, relayBrokerIdx) : ''), [roomCode, relayBrokerIdx]);
   const phys = useMemo(() => computePhysicalScreenInches(calibration), [calibration]);
   const dailyStreak = useMemo(() => computeStreakDays(sessions, settings.activeProfileId), [sessions, settings.activeProfileId]);
 
@@ -1227,6 +1230,7 @@ export default function App() {
     return (
       <RemoteView
         initialCode={initialUrl.code}
+        initialBrokerIndex={initialUrl.brokerIndex}
         connectionStatus={connStatus}
         statusDetail={connDetail}
         latencyMs={latencyMs}
@@ -1349,7 +1353,7 @@ export default function App() {
               <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-500">How it works</span>
-                  <span className="text-[11px] font-mono text-emerald-600 font-bold">WebRTC P2P</span>
+                  <span className="text-[11px] font-mono text-emerald-600 font-bold">AES-GCM WSS</span>
                 </div>
                 <div className="space-y-3 text-sm">
                   {[
