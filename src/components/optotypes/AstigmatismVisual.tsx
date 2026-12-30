@@ -88,37 +88,37 @@ export const DuochromeChart: React.FC<DuochromeProps> = ({ optotypeSizePx }) => 
 
   return (
     <div className="grid grid-cols-2 w-full max-w-2xl rounded-2xl overflow-hidden shadow-lg border border-slate-200">
-      {/* Red side (~630 nm visual stimulus) */}
+      {/* Red side — luminance-matched (#d62424, L ≈ 0.157) */}
       <div
         className="flex flex-col items-center justify-center gap-6 py-14 px-6"
-        style={{ backgroundColor: '#dc2626' }}
+        style={{ backgroundColor: '#d62424' }}
       >
-        <div className="text-xs font-bold uppercase tracking-widest text-red-950/70">RED</div>
+        <div className="text-xs font-bold uppercase tracking-widest text-black/65">RED</div>
         <div className="flex items-center justify-center gap-5">
           {letters.map((ch) => (
-            <LetterOptotype key={`r-${ch}`} char={ch} sizePx={clamped} color="#09090b" />
+            <LetterOptotype key={`r-${ch}`} char={ch} sizePx={clamped} color="#050505" />
           ))}
         </div>
         <div className="flex items-center justify-center gap-5">
-          <LandoltCSvg sizePx={clamped * 0.75} direction="up" color="#09090b" />
-          <LandoltCSvg sizePx={clamped * 0.75} direction="right" color="#09090b" />
+          <LandoltCSvg sizePx={clamped * 0.75} direction="up" color="#050505" />
+          <LandoltCSvg sizePx={clamped * 0.75} direction="right" color="#050505" />
         </div>
       </div>
 
-      {/* Green side (~535 nm visual stimulus) */}
+      {/* Green side — luminance-matched (#0b8036, L ≈ 0.158) */}
       <div
         className="flex flex-col items-center justify-center gap-6 py-14 px-6"
-        style={{ backgroundColor: '#16a34a' }}
+        style={{ backgroundColor: '#0b8036' }}
       >
-        <div className="text-xs font-bold uppercase tracking-widest text-green-950/70">GREEN</div>
+        <div className="text-xs font-bold uppercase tracking-widest text-black/65">GREEN</div>
         <div className="flex items-center justify-center gap-5">
           {letters.map((ch) => (
-            <LetterOptotype key={`g-${ch}`} char={ch} sizePx={clamped} color="#09090b" />
+            <LetterOptotype key={`g-${ch}`} char={ch} sizePx={clamped} color="#050505" />
           ))}
         </div>
         <div className="flex items-center justify-center gap-5">
-          <LandoltCSvg sizePx={clamped * 0.75} direction="down" color="#09090b" />
-          <LandoltCSvg sizePx={clamped * 0.75} direction="left" color="#09090b" />
+          <LandoltCSvg sizePx={clamped * 0.75} direction="down" color="#050505" />
+          <LandoltCSvg sizePx={clamped * 0.75} direction="left" color="#050505" />
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import type { Direction8 } from '../../types';
 
 const DIRECTION_DEG: Record<Direction8, number> = {
@@ -20,8 +20,8 @@ interface TumblingEProps {
 }
 
 /**
- * Standard 5x5 Snellen Tumbling E:
- * bar thickness = 1/5 height, gaps = 1/5 height.
+ * Standard 5x5 Snellen Tumbling E rendered as a single unified SVG path
+ * (zero sub-pixel seams on fractional DPR screens when rotated).
  */
 export const TumblingESvg: React.FC<TumblingEProps> = ({ sizePx, direction, color = '#0f172a', crowded = false }) => {
   const clamped = Math.max(4, sizePx);
@@ -33,13 +33,13 @@ export const TumblingESvg: React.FC<TumblingEProps> = ({ sizePx, direction, colo
       width={clamped}
       height={clamped}
       viewBox="0 0 5 5"
-      style={{ transform: `rotate(${rotation}deg)`, display: 'block', shapeRendering: 'crispEdges' }}
+      style={{ transform: `rotate(${rotation}deg)`, display: 'block' }}
       aria-label="Tumbling E optotype"
     >
-      <rect x="0" y="0" width="1" height="5" fill={color} />
-      <rect x="0" y="0" width="5" height="1" fill={color} />
-      <rect x="0" y="2" width="5" height="1" fill={color} />
-      <rect x="0" y="4" width="5" height="1" fill={color} />
+      <path
+        d="M0 0 H5 V1 H1 V2 H5 V3 H1 V4 H5 V5 H0 Z"
+        fill={color}
+      />
     </svg>
   );
 
@@ -72,8 +72,8 @@ export const LandoltCSvg: React.FC<LandoltCProps> = ({ sizePx, direction, color 
   const rotation = DIRECTION_DEG[direction];
   const barThickness = Math.max(1, clamped / 5);
   const gap = clamped * 0.45;
-  // Build C ring using SVG mask so the gap is exact square cut
-  const maskId = `lc-${Math.round(clamped)}-${direction}`;
+  const reactId = useId();
+  const maskId = `lc-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   const content = (
     <svg

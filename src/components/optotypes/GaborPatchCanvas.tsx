@@ -3,8 +3,20 @@ import React, { useEffect, useRef } from 'react';
 interface Props {
   sizePx: number;
   contrastPct: number; // 0..100
-  cyclesPerPatch: number; // e.g. 6..18
-  orientationDeg: number; // 0 = vertical bars, 45 = tilted right, 90 = horizontal, 135 = tilted left
+  cyclesPerPatch: number;
+  /**
+   * 0 = vertical bars (│)
+   * 45 = tilted right / forward-slash (╱) in screen coordinates (y down)
+   * 90 = horizontal bars (─)
+   * 135 = tilted left / backslash (╲) in screen coordinates (y down)
+   */
+  orientationDeg: number;
+}
+
+function linearToSrgbByte(lin: number): number {
+  const c = Math.max(0, Math.min(1, lin));
+  const s = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+  return Math.round(Math.max(0, Math.min(255, s * 255)));
 }
 
 export const GaborPatchCanvas: React.FC<Props> = ({
@@ -18,7 +30,9 @@ export const GaborPatchCanvas: React.FC<Props> = ({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const dim = Math.max(80, Math.min(460, Math.round(sizePx)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cssDim = Math.max(80, Math.min(460, Math.round(sizePx)));
+    const dim = Math.round(cssDim * dpr);
     canvas.width = dim;
     canvas.height = dim;
     const ctx = canvas.getContext('2d');
@@ -33,7 +47,10 @@ export const GaborPatchCanvas: React.FC<Props> = ({
     const cosT = Math.cos(theta);
     const sinT = Math.sin(theta);
     const freq = (cyclesPerPatch * Math.PI * 2) / dim;
-    const amplitude = (Math.max(0.5, Math.min(100, contrastPct)) / 100) * 127;
+    // Gamma-linearized luminance around mean L = 0.50 (sRGB ≈ 188) for symmetric bright/dark lobes
+    const meanLin = 0.5;
+    const michelson = Math.max(0.005, Math.min(1, contrastPct / 100));
+    const ampLin = meanLin * michelson;
 
     for (let y = 0; y < dim; y++) {
       const dy = y - half;
@@ -42,7 +59,7 @@ export const GaborPatchCanvas: React.FC<Props> = ({
         const xTheta = dx * cosT + dy * sinT;
         const gaussian = Math.exp(-(dx * dx + dy * dy) / twoSigmaSq);
         const grating = Math.sin(xTheta * freq);
-        const val = Math.max(0, Math.min(255, Math.round(128 + amplitude * gaussian * grating)));
+        const val = linearToSrgbByte(meanLin + ampLin * gaussian * grating);
         const idx = (y * dim + x) * 4;
         data[idx] = val;
         data[idx + 1] = val;
@@ -53,10 +70,11 @@ export const GaborPatchCanvas: React.FC<Props> = ({
     ctx.putImageData(img, 0, 0);
   }, [sizePx, contrastPct, cyclesPerPatch, orientationDeg]);
 
+  // Background matches gamma-linearized L = 0.50 -> sRGB #bcbcbc
   return (
     <canvas
       ref={canvasRef}
-      style={{ width: sizePx, height: sizePx, backgroundColor: '#808080' }}
+      style={{ width: sizePx, height: sizePx, backgroundColor: '#bcbcbc' }}
       className="rounded-2xl shadow-md"
       aria-label="Gabor patch stimulus"
     />

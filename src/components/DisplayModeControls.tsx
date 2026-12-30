@@ -122,6 +122,22 @@ export const DisplayModeControls: React.FC<Props> = ({
               </button>
             ))}
           </div>
+          {(acuity.optotypeSet === 'sloan' || acuity.optotypeSet === 'crowded-sloan' || acuity.optotypeSet === 'numbers') && (
+            <div>
+              <div className="flex justify-between mb-1">
+                <span>Characters / Row</span>
+                <span className="font-mono font-bold">{acuity.countPerRow}</span>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={4}
+                value={acuity.countPerRow}
+                onChange={(e) => onPatch('acuity', { countPerRow: Number(e.target.value) })}
+                className="opti-slider w-full"
+              />
+            </div>
+          )}
           <label className="flex items-center justify-between">
             <span>Crowding Bars</span>
             <input
@@ -274,6 +290,60 @@ export const DisplayModeControls: React.FC<Props> = ({
               onChange={(e) => onPatch('legibility', { letterSpacingEm: Number(e.target.value) })}
               className="opti-slider w-full"
             />
+          </div>
+          <div>
+            <div className="flex justify-between mb-1">
+              <span>Line Height</span>
+              <span className="font-mono">{legibility.lineHeight.toFixed(2)}</span>
+            </div>
+            <input
+              type="range"
+              min={1.0}
+              max={2.2}
+              step={0.05}
+              value={legibility.lineHeight}
+              onChange={(e) => onPatch('legibility', { lineHeight: Number(e.target.value) })}
+              className="opti-slider w-full"
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(['left', 'center', 'right'] as const).map((al) => (
+              <button
+                key={al}
+                onClick={() => onPatch('legibility', { align: al })}
+                className={`py-1.5 rounded-lg border text-[11px] font-bold capitalize ${
+                  legibility.align === al ? 'bg-indigo-600 text-white border-indigo-600' : 'border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {al}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-3 text-[11px]">
+            <label className="inline-flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={legibility.uppercase}
+                onChange={(e) => onPatch('legibility', { uppercase: e.target.checked })}
+              />
+              Uppercase
+            </label>
+            <label className="inline-flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={legibility.polarity === 'inverted'}
+                onChange={(e) => onPatch('legibility', { polarity: e.target.checked ? 'inverted' : 'normal' })}
+              />
+              Invert
+            </label>
+            <label className="inline-flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={legibility.showBaselineInfo}
+                onChange={(e) => onPatch('legibility', { showBaselineInfo: e.target.checked })}
+              />
+              WCAG Pill
+            </label>
           </div>
           <div>
             <div className="flex justify-between mb-1">
@@ -510,6 +580,15 @@ export const DisplayModeControls: React.FC<Props> = ({
 
       {mode === 'peripheral' && (
         <div className="space-y-3 text-xs">
+          <select
+            value={peripheral.symbolType}
+            onChange={(e) => onPatch('peripheral', { symbolType: e.target.value })}
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent"
+          >
+            <option value="direction">Arrows (Direction)</option>
+            <option value="number">Numbers (2–9)</option>
+            <option value="letter">Sloan Letters</option>
+          </select>
           <div>
             <div className="flex justify-between mb-1">
               <span>Eccentricity</span>
@@ -647,6 +726,39 @@ export const DisplayModeControls: React.FC<Props> = ({
               </button>
             ))}
           </div>
+          {breakCoach.exercise === '20-20-20' && (
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <div className="flex justify-between mb-1">
+                  <span>Work</span>
+                  <span className="font-mono">{breakCoach.workMinutes}m</span>
+                </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={60}
+                  value={breakCoach.workMinutes}
+                  onChange={(e) => onPatch('breakCoach', { workMinutes: Number(e.target.value) })}
+                  className="opti-slider w-full"
+                />
+              </div>
+              <div>
+                <div className="flex justify-between mb-1">
+                  <span>Break</span>
+                  <span className="font-mono">{breakCoach.breakSeconds}s</span>
+                </div>
+                <input
+                  type="range"
+                  min={10}
+                  max={60}
+                  step={5}
+                  value={breakCoach.breakSeconds}
+                  onChange={(e) => onPatch('breakCoach', { breakSeconds: Number(e.target.value) })}
+                  className="opti-slider w-full"
+                />
+              </div>
+            </div>
+          )}
           {breakCoach.exercise === 'blink' && (
             <div>
               <div className="flex justify-between mb-1">
@@ -696,6 +808,22 @@ export const DisplayModeControls: React.FC<Props> = ({
               className="opti-slider w-full"
             />
           </div>
+          {(flashMemory.contentType === 'numbers' || flashMemory.contentType === 'symbols') && (
+            <div>
+              <div className="flex justify-between mb-1">
+                <span>Length</span>
+                <span className="font-mono">{flashMemory.length} chars</span>
+              </div>
+              <input
+                type="range"
+                min={2}
+                max={8}
+                value={flashMemory.length}
+                onChange={(e) => onPatch('flashMemory', { length: Number(e.target.value) })}
+                className="opti-slider w-full"
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -765,8 +893,8 @@ export const DisplayModeControls: React.FC<Props> = ({
           <div className="grid grid-cols-2 gap-1.5 text-xs">
             <button onClick={() => onAnswer('0')} className="py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">Vertical │</button>
             <button onClick={() => onAnswer('90')} className="py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">Horizontal ─</button>
-            <button onClick={() => onAnswer('135')} className="py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">Tilt ╱</button>
-            <button onClick={() => onAnswer('45')} className="py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">Tilt ╲</button>
+            <button onClick={() => onAnswer('45')} className="py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">Tilt ╱</button>
+            <button onClick={() => onAnswer('135')} className="py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">Tilt ╲</button>
           </div>
         )}
 
@@ -784,7 +912,7 @@ export const DisplayModeControls: React.FC<Props> = ({
           <div className="grid grid-cols-3 gap-1.5 text-xs">
             <button onClick={() => onAnswer('red')} className="py-2 rounded-xl bg-red-600 text-white font-bold">Red</button>
             <button onClick={() => onAnswer('equal')} className="py-2 rounded-xl bg-slate-200 dark:bg-slate-700 font-bold">Equal</button>
-            <button onClick={() => onAnswer('green')} className="py-2 rounded-xl bg-green-600 text-white font-bold">Green</button>
+            <button onClick={() => onAnswer('green')} className="py-2 rounded-xl bg-emerald-700 text-white font-bold">Green</button>
           </div>
         )}
 

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
   Flame,
@@ -33,6 +33,12 @@ interface Props {
   onClose: () => void;
 }
 
+const EYE_COLORS: Record<EyeSide, string> = {
+  OD: '#059669',
+  OS: '#4f46e5',
+  OU: '#0284c7',
+};
+
 const MiniLineChart: React.FC<{
   title: string;
   subtitle: string;
@@ -59,23 +65,22 @@ const MiniLineChart: React.FC<{
   const values = points.map((p) => p.value);
   const minV = Math.min(...values);
   const maxV = Math.max(...values);
+  const isFlat = Math.abs(maxV - minV) < 1e-6;
   const span = Math.max(0.05, maxV - minV);
 
   const toX = (i: number) =>
     points.length === 1 ? w / 2 : padX + (i / (points.length - 1)) * (w - padX * 2);
   const toY = (v: number) => {
+    if (isFlat) return h / 2;
     const norm = (v - minV) / span;
     return lowerIsBetter
-      ? h - padY - (1 - norm) * (h - padY * 2) // lower value higher up (better)
+      ? h - padY - (1 - norm) * (h - padY * 2)
       : h - padY - norm * (h - padY * 2);
   };
 
-  const pathD = points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${toX(i).toFixed(1)} ${toY(p.value).toFixed(1)}`)
-    .join(' ');
-
-  const eyeColor = (eye: EyeSide) =>
-    eye === 'OD' ? '#059669' : eye === 'OS' ? '#4f46e5' : '#0284c7';
+  // Draw separate paths per eye so OD / OS / OU lines never zigzag together
+  const eyes: EyeSide[] = ['OD', 'OS', 'OU'];
+  const latest = points[points.length - 1];
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 bg-white dark:bg-slate-900">
@@ -85,23 +90,41 @@ const MiniLineChart: React.FC<{
           <div className="text-[11px] text-slate-500">{subtitle}</div>
         </div>
         <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">
-          Latest: {points[points.length - 1].value.toFixed(2)}{unit}
+          Latest ({latest.eye}): {latest.value.toFixed(2)}{unit}
         </span>
       </div>
       <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-28 mt-2">
         <line x1={padX} y1={padY} x2={w - padX} y2={padY} stroke="currentColor" strokeOpacity="0.08" />
         <line x1={padX} y1={h / 2} x2={w - padX} y2={h / 2} stroke="currentColor" strokeOpacity="0.08" />
         <line x1={padX} y1={h - padY} x2={w - padX} y2={h - padY} stroke="currentColor" strokeOpacity="0.08" />
-        {points.length > 1 && (
-          <path d={pathD} fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-        )}
+        {eyes.map((eye) => {
+          const series = points
+            .map((p, idx) => ({ p, idx }))
+            .filter((item) => item.p.eye === eye);
+          if (series.length < 2) return null;
+          const pathD = series
+            .map((s, k) => `${k === 0 ? 'M' : 'L'} ${toX(s.idx).toFixed(1)} ${toY(s.p.value).toFixed(1)}`)
+            .join(' ');
+          return (
+            <path
+              key={eye}
+              d={pathD}
+              fill="none"
+              stroke={EYE_COLORS[eye]}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              opacity="0.85"
+            />
+          );
+        })}
         {points.map((p, i) => (
           <circle
             key={`${p.label}-${i}`}
             cx={toX(i)}
             cy={toY(p.value)}
             r="4.5"
-            fill={eyeColor(p.eye)}
+            fill={EYE_COLORS[p.eye]}
             stroke="#ffffff"
             strokeWidth="1.5"
           >
@@ -110,7 +133,7 @@ const MiniLineChart: React.FC<{
         ))}
       </svg>
       <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1">
-        <span>{lowerIsBetter ? 'Higher = Better (lower LogMAR)' : 'Higher = Better'}</span>
+        <span>{lowerIsBetter ? 'Higher = Better (lower value)' : 'Higher = Better'}</span>
         <span className="flex items-center gap-2">
           <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-600" />OD</span>
           <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-indigo-600" />OS</span>
@@ -135,7 +158,16 @@ export const AnalyticsModal: React.FC<Props> = ({
   const [eyeFilter, setEyeFilter] = useState<'ALL' | EyeSide>('ALL');
   const [newName, setNewName] = useState('');
   const [importMsg, setImportMsg] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const profileSessions = useMemo(() => {
     return sessions.filter((s) => s.profileId === activeProfileId && (eyeFilter === 'ALL' || s.eye === eyeFilter));
@@ -153,11 +185,7 @@ export const AnalyticsModal: React.FC<Props> = ({
         .filter((s) => s.mode === 'acuity')
         .slice(0, 20)
         .reverse()
-        .map((s) => ({
-          label: new Date(s.timestamp).toLocaleDateString(),
-          value: s.primaryMetricValue,
-          eye: s.eye,
-        })),
+        .map((s) => ({ label: new Date(s.timestamp).toLocaleDateString(), value: s.primaryMetricValue, eye: s.eye })),
     [profileSessions]
   );
 
@@ -167,16 +195,22 @@ export const AnalyticsModal: React.FC<Props> = ({
         .filter((s) => s.mode === 'contrast')
         .slice(0, 20)
         .reverse()
-        .map((s) => ({
-          label: new Date(s.timestamp).toLocaleDateString(),
-          value: s.primaryMetricValue,
-          eye: s.eye,
-        })),
+        .map((s) => ({ label: new Date(s.timestamp).toLocaleDateString(), value: s.primaryMetricValue, eye: s.eye })),
+    [profileSessions]
+  );
+
+  const gaborPoints = useMemo(
+    () =>
+      profileSessions
+        .filter((s) => s.mode === 'gabor')
+        .slice(0, 20)
+        .reverse()
+        .map((s) => ({ label: new Date(s.timestamp).toLocaleDateString(), value: s.primaryMetricValue, eye: s.eye })),
     [profileSessions]
   );
 
   const handleCreateProfile = () => {
-    const trimmed = newName.trim();
+    const trimmed = newName.trim().slice(0, 60);
     if (!trimmed) return;
     const p: UserProfile = {
       id: `p-${Date.now()}`,
@@ -198,16 +232,25 @@ export const AnalyticsModal: React.FC<Props> = ({
       const res = importBackupJSON(String(reader.result || ''));
       if (res.ok) {
         onSessionsImported(res.profiles, res.sessions);
-        setImportMsg(`Imported ${res.sessions.length} sessions successfully.`);
+        setImportMsg(`Imported ${res.sessions.length} valid sessions successfully.`);
       } else {
         setImportMsg(res.error || 'Import failed.');
       }
+      e.target.value = '';
     };
     reader.readAsText(file);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-6">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Profiles, Progress and Data"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl">
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
@@ -221,6 +264,7 @@ export const AnalyticsModal: React.FC<Props> = ({
           <button
             onClick={onClose}
             className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+            aria-label="Close analytics"
           >
             <X className="w-5 h-5" />
           </button>
@@ -246,7 +290,7 @@ export const AnalyticsModal: React.FC<Props> = ({
                   >
                     <span
                       className="w-5 h-5 rounded-full text-white flex items-center justify-center text-[10px] font-bold"
-                      style={{ backgroundColor: p.avatarColor }}
+                      style={{ backgroundColor: /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(p.avatarColor) ? p.avatarColor : '#059669' }}
                     >
                       {p.name.slice(0, 1).toUpperCase()}
                     </span>
@@ -256,7 +300,7 @@ export const AnalyticsModal: React.FC<Props> = ({
                     <button
                       onClick={() => onDeleteProfile(p.id)}
                       className="text-slate-400 hover:text-rose-600 ml-0.5"
-                      title="Delete profile"
+                      title="Delete profile & its sessions"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -266,6 +310,7 @@ export const AnalyticsModal: React.FC<Props> = ({
               <div className="inline-flex items-center gap-1.5">
                 <input
                   value={newName}
+                  maxLength={60}
                   onChange={(e) => setNewName(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleCreateProfile()}
                   placeholder="New profile name"
@@ -323,17 +368,24 @@ export const AnalyticsModal: React.FC<Props> = ({
           </div>
 
           {/* Trend Charts */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <MiniLineChart
               title="Visual Acuity Trend"
-              subtitle="Threshold LogMAR (0.0 = 20/20)"
+              subtitle="LogMAR (0.0 = 20/20)"
               points={acuityPoints}
               lowerIsBetter
             />
             <MiniLineChart
-              title="Contrast Sensitivity Trend"
-              subtitle="Pelli-Robson logCS (higher = sharper)"
+              title="Contrast Sensitivity"
+              subtitle="Pelli-Robson logCS"
               points={contrastPoints}
+            />
+            <MiniLineChart
+              title="Gabor Threshold"
+              subtitle="Minimum % contrast"
+              points={gaborPoints}
+              lowerIsBetter
+              unit="%"
             />
           </div>
 
@@ -355,6 +407,7 @@ export const AnalyticsModal: React.FC<Props> = ({
                       <th className="py-2.5 px-3 font-semibold">Result</th>
                       <th className="py-2.5 px-3 font-semibold">Acc.</th>
                       <th className="py-2.5 px-3 font-semibold">Dist.</th>
+                      <th className="py-2.5 px-3 font-semibold">Notes</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -378,6 +431,9 @@ export const AnalyticsModal: React.FC<Props> = ({
                           {s.accuracyPct !== undefined ? `${s.accuracyPct}%` : '—'}
                         </td>
                         <td className="py-2 px-3 font-mono text-slate-500">{s.distanceMeters.toFixed(1)}m</td>
+                        <td className="py-2 px-3 text-slate-500 max-w-[160px] truncate" title={s.notes || ''}>
+                          {s.notes || '—'}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -413,18 +469,35 @@ export const AnalyticsModal: React.FC<Props> = ({
               <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={handleImportFile} className="hidden" />
             </div>
 
-            <button
-              onClick={() => {
-                if (window.confirm('Clear all local OptiPair profiles, history, and settings?')) {
-                  clearAllData();
-                  onClearAll();
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Clear Data
-            </button>
+            {confirmClear ? (
+              <div className="inline-flex items-center gap-2">
+                <span className="text-xs text-rose-600 font-semibold">Delete all local data?</span>
+                <button
+                  onClick={() => {
+                    clearAllData();
+                    setConfirmClear(false);
+                    onClearAll();
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold"
+                >
+                  Confirm Delete
+                </button>
+                <button
+                  onClick={() => setConfirmClear(false)}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => setConfirmClear(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Clear Data
+              </button>
+            )}
           </div>
 
           {importMsg && (

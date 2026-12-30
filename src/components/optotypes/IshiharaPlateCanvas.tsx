@@ -20,10 +20,11 @@ function mulberry32(seed: number): () => number {
 
 function varyColor(hex: string, rng: () => number): string {
   const num = parseInt(hex.replace('#', ''), 16);
-  const delta = Math.round((rng() - 0.5) * 28);
-  const r = Math.min(255, Math.max(0, ((num >> 16) & 255) + delta));
-  const g = Math.min(255, Math.max(0, ((num >> 8) & 255) + delta));
-  const b = Math.min(255, Math.max(0, (num & 255) + delta));
+  // Wide luminance scaling (±22%) + subtle hue jitter so brightness cues cannot reveal the digit
+  const scale = 0.78 + rng() * 0.44;
+  const r = Math.min(255, Math.max(0, Math.round(((num >> 16) & 255) * scale + (rng() - 0.5) * 14)));
+  const g = Math.min(255, Math.max(0, Math.round(((num >> 8) & 255) * scale + (rng() - 0.5) * 14)));
+  const b = Math.min(255, Math.max(0, Math.round((num & 255) * scale + (rng() - 0.5) * 14)));
   return `rgb(${r},${g},${b})`;
 }
 
@@ -59,7 +60,12 @@ export const IshiharaPlateCanvas: React.FC<Props> = ({ plate, sizePx = 380 }) =>
     mctx.font = `800 ${Math.round(dim * fontScale)}px "Inter", "Arial Rounded MT Bold", sans-serif`;
     mctx.fillText(plate.number, dim / 2, dim / 2 + dim * 0.02);
 
-    const maskData = mctx.getImageData(0, 0, dim, dim).data;
+    let maskData: Uint8ClampedArray;
+    try {
+      maskData = mctx.getImageData(0, 0, dim, dim).data;
+    } catch {
+      return;
+    }
     const isInsideGlyph = (x: number, y: number): boolean => {
       const ix = Math.floor(x);
       const iy = Math.floor(y);

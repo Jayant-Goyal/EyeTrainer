@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, CreditCard, Monitor, Ruler, Sparkles, X } from 'lucide-react';
 import type { CalibrationData } from '../types';
 import {
@@ -20,13 +20,25 @@ interface Props {
 
 export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose }) => {
   const [tab, setTab] = useState<'auto' | 'manual' | 'card'>(calibration.method || 'card');
-  const [cardWidthPx, setCardWidthPx] = useState<number>(() => Math.round(calibration.pxPerMm * CREDIT_CARD_WIDTH_MM));
   const [refType, setRefType] = useState<'card' | 'ruler'>('card');
+  const minSliderPx = 140;
+  const maxSliderPx = Math.max(680, Math.min(1000, typeof window !== 'undefined' ? window.innerWidth - 60 : 820));
+  const [cardWidthPx, setCardWidthPx] = useState<number>(() =>
+    Math.max(minSliderPx, Math.min(maxSliderPx, Math.round(calibration.pxPerMm * CREDIT_CARD_WIDTH_MM)))
+  );
   const [diagonalInput, setDiagonalInput] = useState<string>(
     String(calibration.diagonalInches ?? computePhysicalScreenInches(calibration).diagInches.toFixed(1))
   );
   const [unit, setUnit] = useState<'in' | 'cm'>('in');
   const [distanceM, setDistanceM] = useState<number>(calibration.distanceMeters);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const physical = computePhysicalScreenInches({
     ...calibration,
@@ -92,7 +104,15 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
   const cardAspect = CREDIT_CARD_HEIGHT_MM / CREDIT_CARD_WIDTH_MM;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-6">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Screen calibration"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl">
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
@@ -207,21 +227,21 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
 
               <div className="flex items-center gap-3">
                 <button
-                  onClick={() => setCardWidthPx((w) => Math.max(160, w - 2))}
+                  onClick={() => setCardWidthPx((w) => Math.max(minSliderPx, w - 2))}
                   className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   −
                 </button>
                 <input
                   type="range"
-                  min={180}
-                  max={620}
+                  min={minSliderPx}
+                  max={maxSliderPx}
                   value={cardWidthPx}
                   onChange={(e) => setCardWidthPx(Number(e.target.value))}
                   className="opti-slider flex-1"
                 />
                 <button
-                  onClick={() => setCardWidthPx((w) => Math.min(620, w + 2))}
+                  onClick={() => setCardWidthPx((w) => Math.min(maxSliderPx, w + 2))}
                   className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   +
@@ -232,6 +252,7 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
                 <strong className="text-emerald-700 dark:text-emerald-400">
                   {(cardWidthPx / (refType === 'card' ? CREDIT_CARD_WIDTH_MM : RULER_WIDTH_MM)).toFixed(3)} px/mm
                 </strong>
+                {' '}· Keep browser zoom at <strong>100%</strong>.
               </div>
             </div>
           )}

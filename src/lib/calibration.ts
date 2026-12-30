@@ -229,31 +229,40 @@ function srgbByteToLinear(byte: number): number {
 export function contrastColorPair(
   logCS: number,
   inverted: boolean
-): { fg: string; bg: string; contrastPct: number; atBitLimit: boolean; deltaSteps: number } {
+): { fg: string; bg: string; contrastPct: number; nominalPct: number; atBitLimit: boolean; deltaSteps: number } {
   const c = logCSToContrastFraction(logCS);
+  const nominalPct = Number((c * 100).toFixed(2));
   if (!inverted) {
     // True neutral white bg (255,255,255), gamma-accurate darker neutral gray fg
     const bgVal = 255;
-    const fgLin = srgbByteToLinear(bgVal) * (1 - c);
+    const bgLin = srgbByteToLinear(bgVal);
+    const fgLin = bgLin * (1 - c);
     const fgVal = Math.min(254, linearToSrgbByte(fgLin));
-    const actualC = (srgbByteToLinear(bgVal) - srgbByteToLinear(fgVal)) / srgbByteToLinear(bgVal);
+    const actualC = (bgLin - srgbByteToLinear(fgVal)) / bgLin;
     return {
       fg: `rgb(${fgVal}, ${fgVal}, ${fgVal})`,
       bg: '#ffffff',
       contrastPct: Number((actualC * 100).toFixed(2)),
+      nominalPct,
       atBitLimit: bgVal - fgVal <= 1,
       deltaSteps: bgVal - fgVal,
     };
   }
-  // True neutral dark gray bg (18,18,18 — NO blue tint!), strictly brighter neutral gray fg
-  const bgVal = 18;
-  const rawFg = Math.round(clamp(bgVal + (255 - bgVal) * c, bgVal + 1, 255));
+  // True neutral dark gray bg (56,56,56) — zero blue tint & much finer 8-bit luminance steps than near-black
+  // Target positive Weber contrast C = (L_fg - L_bg) / L_bg -> Michelson-mapped for 0..1 dynamic range
+  const bgVal = 56;
+  const bgLin = srgbByteToLinear(bgVal);
+  const maxLin = 1.0;
+  const fgLin = bgLin + (maxLin - bgLin) * c;
+  const fgVal = Math.max(bgVal + 1, linearToSrgbByte(fgLin));
+  const actualMichelson = (srgbByteToLinear(fgVal) - bgLin) / (srgbByteToLinear(fgVal) + bgLin);
   return {
-    fg: `rgb(${rawFg}, ${rawFg}, ${rawFg})`,
-    bg: 'rgb(18, 18, 18)',
-    contrastPct: Number((c * 100).toFixed(2)),
-    atBitLimit: rawFg - bgVal <= 1,
-    deltaSteps: rawFg - bgVal,
+    fg: `rgb(${fgVal}, ${fgVal}, ${fgVal})`,
+    bg: `rgb(${bgVal}, ${bgVal}, ${bgVal})`,
+    contrastPct: Number((actualMichelson * 100).toFixed(2)),
+    nominalPct,
+    atBitLimit: fgVal - bgVal <= 1,
+    deltaSteps: fgVal - bgVal,
   };
 }
 

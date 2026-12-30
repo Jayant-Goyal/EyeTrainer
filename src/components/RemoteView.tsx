@@ -22,6 +22,7 @@ import {
   SkipForward,
   Smartphone,
   Volume2,
+  VolumeX,
   Wifi,
   WifiOff,
   XCircle,
@@ -37,16 +38,46 @@ import { FONT_PRESETS, LEGIBILITY_COLOR_PRESETS, MODES_CATALOG, SCRIPT_SAMPLES, 
 import { ConnectionStatus, normalizeRoomCode } from '../lib/peer';
 import { playSound, triggerHaptic } from '../lib/audio';
 
+const VOICE_LETTER_MAP: Record<string, string> = {
+  SEE: 'C',
+  SEA: 'C',
+  CEE: 'C',
+  DEE: 'D',
+  AITCH: 'H',
+  KAY: 'K',
+  EN: 'N',
+  OH: 'O',
+  ARE: 'R',
+  ESS: 'S',
+  VEE: 'V',
+  ZEE: 'Z',
+  ZED: 'Z',
+};
+
+function parseVoiceCommand(raw: string): string {
+  const upper = raw.trim().toUpperCase();
+  if (/\bUP\b/.test(upper)) return 'up';
+  if (/\bDOWN\b/.test(upper)) return 'down';
+  if (/\bLEFT\b/.test(upper)) return 'left';
+  if (/\bRIGHT\b/.test(upper)) return 'right';
+  if (/\bNOTHING\b|\bBLANK\b|\bNONE\b/.test(upper)) return 'nothing';
+  if (VOICE_LETTER_MAP[upper]) return VOICE_LETTER_MAP[upper];
+  return upper.replace(/\s+/g, '').slice(0, 24);
+}
+
 interface Props {
   initialCode: string;
   initialBrokerIndex?: number;
+  initialSecretToken?: string;
   connectionStatus: ConnectionStatus;
   statusDetail: string;
   latencyMs: number | null;
   snapshot: SyncedStateSnapshot | null;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
-  onConnect: (code: string, brokerIdx?: number) => void;
+  onToggleSound: () => void;
+  onToggleHaptics: () => void;
+  onConnect: (code: string, brokerIdx?: number, secretToken?: string) => void;
   onDisconnect: () => void;
   onSend: (msg: PeerMessage) => void;
   onGoHome: () => void;
@@ -55,12 +86,15 @@ interface Props {
 export const RemoteView: React.FC<Props> = ({
   initialCode,
   initialBrokerIndex,
+  initialSecretToken,
   connectionStatus,
   statusDetail,
   latencyMs,
   snapshot,
   soundEnabled,
   hapticsEnabled,
+  onToggleSound,
+  onToggleHaptics,
   onConnect,
   onDisconnect,
   onSend,
@@ -71,16 +105,39 @@ export const RemoteView: React.FC<Props> = ({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [textInput, setTextInput] = useState('');
   const [listening, setListening] = useState(false);
+  const [visibleFeedback, setVisibleFeedback] = useState<{ correct: boolean; text: string; ts: number } | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
   useEffect(() => {
     if (initialCode && connectionStatus === 'idle') {
       setCodeInput(initialCode);
-      onConnect(initialCode, initialBrokerIndex);
+      onConnect(initialCode, initialBrokerIndex, initialSecretToken);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialCode]);
+
+  // Close drawer on Escape
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawerOpen]);
+
+  // Auto-expire feedback toast smoothly on Remote
+  useEffect(() => {
+    const fb = snapshot?.prompt?.feedback ?? null;
+    if (!fb) {
+      setVisibleFeedback(null);
+      return;
+    }
+    setVisibleFeedback(fb);
+    const t = window.setTimeout(() => setVisibleFeedback(null), 1800);
+    return () => window.clearTimeout(t);
+  }, [snapshot?.prompt?.feedback]);
 
   const sendAnswer = (val: string, source: 'button' | 'swipe' | 'voice' | 'text' = 'button') => {
     triggerHaptic('tap', hapticsEnabled);
@@ -137,13 +194,9 @@ export const RemoteView: React.FC<Props> = ({
     rec.interimResults = false;
     rec.maxAlternatives = 1;
     rec.onresult = (ev: any) => {
-      const spoken = String(ev.results[0][0].transcript || '').trim().toUpperCase();
-      if (spoken.includes('UP')) sendAnswer('up', 'voice');
-      else if (spoken.includes('DOWN')) sendAnswer('down', 'voice');
-      else if (spoken.includes('LEFT')) sendAnswer('left', 'voice');
-      else if (spoken.includes('RIGHT')) sendAnswer('right', 'voice');
-      else if (spoken.includes('NOTHING')) sendAnswer('nothing', 'voice');
-      else sendAnswer(spoken.replace(/\s+/g, ''), 'voice');
+      const spoken = String(ev.results[0][0].transcript || '');
+      const parsed = parseVoiceCommand(spoken);
+      if (parsed) sendAnswer(parsed, 'voice');
       setListening(false);
     };
     rec.onerror = () => setListening(false);
@@ -156,7 +209,7 @@ export const RemoteView: React.FC<Props> = ({
   // Not connected yet: Pair screen
   if (connectionStatus !== 'connected') {
     return (
-      <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-between p-5">
+      <div className="min-h-dvh bg-slate-950 text-white flex flex-col justify-between p-5">
         <div className="flex items-center justify-between">
           <button
             onClick={onGoHome}
@@ -175,7 +228,7 @@ export const RemoteView: React.FC<Props> = ({
             </div>
             <h1 className="text-2xl font-extrabold">Pair with Display</h1>
             <p className="text-sm text-slate-400">
-              Enter the 6-character code shown on your Display screen (or scan its QR code).
+              Enter the 6-character code shown on your Display screen (or scan its QR code for 128-bit security).
             </p>
           </div>
 
@@ -223,7 +276,7 @@ export const RemoteView: React.FC<Props> = ({
   const activeMeta = getModeMeta(snapshot?.activeMode ?? null);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col select-none">
+    <div className="min-h-dvh bg-slate-950 text-white flex flex-col select-none">
       {/* Top Remote Bar */}
       <header className="sticky top-0 z-20 flex items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-900/95 border-b border-slate-800 backdrop-blur">
         <div className="flex items-center gap-2 min-w-0">
@@ -231,6 +284,7 @@ export const RemoteView: React.FC<Props> = ({
             onClick={() => setDrawerOpen(true)}
             className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400"
             title="Switch mode"
+            aria-label="Switch mode"
           >
             <Grid className="w-4 h-4" />
           </button>
@@ -266,6 +320,7 @@ export const RemoteView: React.FC<Props> = ({
               listening ? 'bg-rose-600 border-rose-500 animate-pulse' : 'bg-slate-800 border-slate-700 text-slate-200'
             }`}
             title="Voice input"
+            aria-label="Voice input"
           >
             {listening ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
           </button>
@@ -273,6 +328,7 @@ export const RemoteView: React.FC<Props> = ({
             onClick={onDisconnect}
             className="p-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 hover:text-rose-400"
             title="Disconnect"
+            aria-label="Disconnect"
           >
             <WifiOff className="w-4 h-4" />
           </button>
@@ -309,14 +365,15 @@ export const RemoteView: React.FC<Props> = ({
 
       {/* Main Controller Body */}
       <main className="flex-1 flex flex-col justify-between p-4 gap-4 max-w-md w-full mx-auto">
-        {/* Feedback toast */}
-        {prompt?.feedback && Date.now() - prompt.feedback.ts < 1800 && (
+        {visibleFeedback && (
           <div
             className={`text-center py-2 px-3 rounded-xl text-xs font-bold ${
-              prompt.feedback.correct ? 'bg-emerald-600/25 text-emerald-300 border border-emerald-500/40' : 'bg-rose-600/25 text-rose-300 border border-rose-500/40'
+              visibleFeedback.correct
+                ? 'bg-emerald-600/25 text-emerald-300 border border-emerald-500/40'
+                : 'bg-rose-600/25 text-rose-300 border border-rose-500/40'
             }`}
           >
-            {prompt.feedback.text}
+            {visibleFeedback.text}
           </div>
         )}
 
@@ -380,7 +437,6 @@ export const RemoteView: React.FC<Props> = ({
               {prompt.subLabel && <div className="text-xs text-slate-400">{prompt.subLabel}</div>}
             </div>
 
-            {/* Eyes-free swipe area + tactile D-Pad */}
             <div
               onTouchStart={handleTouchStart}
               onTouchEnd={handleTouchEnd}
@@ -509,8 +565,8 @@ export const RemoteView: React.FC<Props> = ({
               {[
                 { label: 'Vertical (│)', val: '0' },
                 { label: 'Horizontal (─)', val: '90' },
-                { label: 'Tilt Right (╱)', val: '135' },
-                { label: 'Tilt Left (╲)', val: '45' },
+                { label: 'Tilt Right (╱)', val: '45' },
+                { label: 'Tilt Left (╲)', val: '135' },
               ].map((opt) => (
                 <button
                   key={opt.val}
@@ -562,9 +618,9 @@ export const RemoteView: React.FC<Props> = ({
           <div className="space-y-4 my-auto">
             <div className="text-center text-sm font-bold">Which side is sharper &amp; darker?</div>
             <div className="grid grid-cols-3 gap-2.5">
-              <button onClick={() => sendAnswer('red')} className="h-24 rounded-2xl bg-red-600 font-bold">RED</button>
-              <button onClick={() => sendAnswer('equal')} className="h-24 rounded-2xl bg-slate-700 font-bold">EQUAL</button>
-              <button onClick={() => sendAnswer('green')} className="h-24 rounded-2xl bg-green-600 font-bold">GREEN</button>
+              <button onClick={() => sendAnswer('red')} className="h-24 rounded-2xl bg-red-600 text-white font-bold">RED</button>
+              <button onClick={() => sendAnswer('equal')} className="h-24 rounded-2xl bg-slate-700 text-white font-bold">EQUAL</button>
+              <button onClick={() => sendAnswer('green')} className="h-24 rounded-2xl bg-emerald-700 text-white font-bold">GREEN</button>
             </div>
             <button
               onClick={() => updateSection('astigmatism', { subMode: 'clock' })}
@@ -601,6 +657,7 @@ export const RemoteView: React.FC<Props> = ({
               <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Custom Text</label>
               <input
                 type="text"
+                maxLength={500}
                 value={snapshot.legibility.text}
                 onChange={(e) => updateSection('legibility', { text: e.target.value })}
                 className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm"
@@ -661,6 +718,22 @@ export const RemoteView: React.FC<Props> = ({
                 step={0.01}
                 value={snapshot.legibility.letterSpacingEm}
                 onChange={(e) => updateSection('legibility', { letterSpacingEm: Number(e.target.value) })}
+                className="opti-slider w-full"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px]">
+                <span className="text-slate-400">Line Height</span>
+                <span className="font-mono">{snapshot.legibility.lineHeight.toFixed(2)}</span>
+              </div>
+              <input
+                type="range"
+                min={1.0}
+                max={2.2}
+                step={0.05}
+                value={snapshot.legibility.lineHeight}
+                onChange={(e) => updateSection('legibility', { lineHeight: Number(e.target.value) })}
                 className="opti-slider w-full"
               />
             </div>
@@ -733,6 +806,7 @@ export const RemoteView: React.FC<Props> = ({
         ) : prompt?.kind === 'flash-text' ? (
           <div className="space-y-3 my-auto">
             <div className="text-center text-sm font-bold">{prompt.promptLabel}</div>
+            {prompt.subLabel && <div className="text-center text-xs text-slate-400">{prompt.subLabel}</div>}
             <input
               type="text"
               value={textInput}
@@ -743,7 +817,7 @@ export const RemoteView: React.FC<Props> = ({
                   setTextInput('');
                 }
               }}
-              placeholder="Type what flashed…"
+              placeholder="Type letters/digits…"
               className="w-full text-center font-mono text-2xl font-bold uppercase py-3 rounded-2xl bg-slate-900 border border-slate-700"
             />
             <div className="grid grid-cols-2 gap-2">
@@ -761,7 +835,7 @@ export const RemoteView: React.FC<Props> = ({
                 onClick={() => sendControl('next')}
                 className="py-3.5 rounded-2xl bg-slate-800 border border-slate-700 font-bold"
               >
-                Flash Again
+                Next / Re-flash
               </button>
             </div>
           </div>
@@ -795,7 +869,7 @@ export const RemoteView: React.FC<Props> = ({
           <div className="space-y-3 my-auto">
             <div className="text-center text-sm font-bold">Amsler Grid Controls</div>
             <p className="text-xs text-slate-400 text-center">
-              Tap distorted squares directly on the Display screen, or log your observation here.
+              Tap or drag distorted squares directly on the Display screen, or log your observation here.
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button onClick={() => sendControl('flip-polarity')} className="py-3.5 rounded-2xl bg-slate-800 border border-slate-700 text-xs font-bold">
@@ -870,28 +944,36 @@ export const RemoteView: React.FC<Props> = ({
         )}
       </main>
 
-      {/* Extra tiny utility strip */}
-      {snapshot?.activeMode && (
-        <div className="flex items-center justify-center gap-3 pb-3 text-[11px] text-slate-500">
-          <button onClick={() => sendControl('speak')} className="inline-flex items-center gap-1 hover:text-slate-300">
-            <Volume2 className="w-3.5 h-3.5" /> Voice Cue
-          </button>
-          <button onClick={() => sendControl('reset')} className="inline-flex items-center gap-1 hover:text-slate-300">
-            <RotateCcw className="w-3.5 h-3.5" /> Restart
-          </button>
-          <button onClick={() => sendControl('finish')} className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 font-semibold">
-            <CheckCircle2 className="w-3.5 h-3.5" /> Save &amp; Finish
-          </button>
-        </div>
-      )}
+      {/* Utility strip */}
+      <div className="flex flex-wrap items-center justify-center gap-3 pb-3 px-2 text-[11px] text-slate-400">
+        <button onClick={onToggleSound} className="inline-flex items-center gap-1 hover:text-slate-200">
+          {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-emerald-400" /> : <VolumeX className="w-3.5 h-3.5" />} Sound
+        </button>
+        <button onClick={onToggleHaptics} className="inline-flex items-center gap-1 hover:text-slate-200">
+          <span className={hapticsEnabled ? 'text-emerald-400' : ''}>Vibrate</span>
+        </button>
+        {snapshot?.activeMode && (
+          <>
+            <button onClick={() => sendControl('speak')} className="inline-flex items-center gap-1 hover:text-slate-200">
+              Voice Cue
+            </button>
+            <button onClick={() => sendControl('reset')} className="inline-flex items-center gap-1 hover:text-slate-200">
+              <RotateCcw className="w-3.5 h-3.5" /> Restart
+            </button>
+            <button onClick={() => sendControl('finish')} className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 font-semibold">
+              <CheckCircle2 className="w-3.5 h-3.5" /> Save
+            </button>
+          </>
+        )}
+      </div>
 
       {/* Mode Switcher Drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-xs flex">
+        <div className="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-xs flex" role="dialog" aria-modal="true" aria-label="Switch mode">
           <div className="w-full max-w-xs bg-slate-900 border-r border-slate-800 h-full overflow-y-auto p-4 space-y-4">
             <div className="flex items-center justify-between">
               <span className="font-bold text-sm">Switch Mode</span>
-              <button onClick={() => setDrawerOpen(false)} className="p-1.5 rounded-lg bg-slate-800">
+              <button onClick={() => setDrawerOpen(false)} className="p-1.5 rounded-lg bg-slate-800" aria-label="Close menu">
                 <ChevronLeft className="w-4 h-4" />
               </button>
             </div>

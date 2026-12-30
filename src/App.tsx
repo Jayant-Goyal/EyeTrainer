@@ -90,6 +90,7 @@ import { clamp, computePhysicalScreenInches, formatDistance, logMARToSnellen20 }
 import {
   appendSession,
   computeStreakDays,
+  deleteSessionsForProfile,
   loadCalibration,
   loadProfiles,
   loadSessions,
@@ -181,7 +182,9 @@ export default function App() {
   const [connStatus, setConnStatus] = useState<ConnectionStatus>('idle');
   const [connDetail, setConnDetail] = useState('');
   const [roomCode, setRoomCode] = useState('');
+  const [roomSecret, setRoomSecret] = useState('');
   const [relayBrokerIdx, setRelayBrokerIdx] = useState(0);
+  const [relayEncrypted, setRelayEncrypted] = useState(true);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [remoteSnapshot, setRemoteSnapshot] = useState<SyncedStateSnapshot | null>(null);
 
@@ -207,9 +210,16 @@ export default function App() {
   const [trialCount, setTrialCount] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
   const [streak, setStreak] = useState(0);
-  const [bestLogMAR, setBestLogMAR] = useState<number>(1.0);
-  const [bestLogCS, setBestLogCS] = useState<number>(0.0);
-  const [bestGaborPct, setBestGaborPct] = useState<number>(100);
+  const [bestLogMAR, setBestLogMAR] = useState<number | null>(null);
+  const [bestLogCS, setBestLogCS] = useState<number | null>(null);
+  const [bestGaborPct, setBestGaborPct] = useState<number | null>(null);
+  const [duochromeChoice, setDuochromeChoice] = useState<string | null>(null);
+  const [colorVisionDone, setColorVisionDone] = useState(false);
+  const [colorBreakdown, setColorBreakdown] = useState<{ controlWrong: number; rgWrong: number; tritanWrong: number }>({
+    controlWrong: 0,
+    rgWrong: 0,
+    tritanWrong: 0,
+  });
   const [isPaused, setIsPaused] = useState(false);
   const [feedback, setFeedback] = useState<{ correct: boolean; text: string; ts: number } | null>(null);
 
@@ -241,36 +251,82 @@ export default function App() {
   const [blinkPulse, setBlinkPulse] = useState(false);
 
   const flashTimerRef = useRef<number | null>(null);
+  const delayedFlashRef = useRef<number | null>(null);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+  const syncThrottleRef = useRef<number | null>(null);
+  const lastSyncPayloadKeyRef = useRef<string>('');
+
+  const clearPendingFlashes = useCallback(() => {
+    if (flashTimerRef.current !== null) {
+      window.clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = null;
+    }
+    if (delayedFlashRef.current !== null) {
+      window.clearTimeout(delayedFlashRef.current);
+      delayedFlashRef.current = null;
+    }
+  }, []);
+
+  // Auto-expire feedback chip cleanly
+  useEffect(() => {
+    if (!feedback) return;
+    const t = window.setTimeout(() => {
+      setFeedback((cur) => (cur && cur.ts === feedback.ts ? null : cur));
+    }, 1500);
+    return () => window.clearTimeout(t);
+  }, [feedback]);
+
+  // Cancel all timers on unmount
+  useEffect(() => () => clearPendingFlashes(), [clearPendingFlashes]);
+
+  // Close QR modal on Escape
+  useEffect(() => {
+    if (!showQrModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowQrModal(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showQrModal]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2800);
   }, []);
 
-  // Theme class syncing
+  // Theme class syncing (supports light / low-glare / dark)
   useEffect(() => {
     const root = document.documentElement;
-    if (settings.theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    root.classList.toggle('dark', settings.theme === 'dark');
+    document.body.style.filter = settings.theme === 'low-glare' ? 'sepia(0.18) brightness(0.94)' : '';
     saveSettings(settings);
   }, [settings]);
 
-  // Wake lock handling
+  // Wake lock handling + re-acquire when tab becomes visible again
   useEffect(() => {
     if (!settings.wakeLockEnabled || role === 'hub') {
       wakeLockRef.current?.release().catch(() => undefined);
       wakeLockRef.current = null;
       return;
     }
-    requestWakeLock().then((sentinel) => {
-      wakeLockRef.current = sentinel;
-    });
+    let active = true;
+    const acquire = () => {
+      if (!active || document.visibilityState !== 'visible') return;
+      requestWakeLock().then((sentinel) => {
+        if (!active) {
+          sentinel?.release().catch(() => undefined);
+        } else {
+          wakeLockRef.current = sentinel;
+        }
+      });
+    };
+    acquire();
+    document.addEventListener('visibilitychange', acquire);
     return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', acquire);
       wakeLockRef.current?.release().catch(() => undefined);
+      wakeLockRef.current = null;
     };
   }, [settings.wakeLockEnabled, role]);
 
@@ -321,10 +377,11 @@ export default function App() {
         : cfg.symbolType === 'number'
           ? pickRandom(NUMERIC_OPTOTYPES)
           : pickRandom(SLOAN_LETTERS);
+    if (delayedFlashRef.current !== null) window.clearTimeout(delayedFlashRef.current);
     setPeriphPos({ xPct, yPct });
     setPeriphContent(content);
     setPeriphVisible(true);
-    if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
     flashTimerRef.current = window.setTimeout(() => setPeriphVisible(false), cfg.exposureMs);
   }, [peripheral]);
 
@@ -338,7 +395,7 @@ export default function App() {
     } else {
       setCrowdText(randomChars(SLOAN_LETTERS, cfg.spanLength).join(''));
       setCrowdVisible(true);
-      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
       flashTimerRef.current = window.setTimeout(() => setCrowdVisible(false), cfg.exposureMs);
     }
   }, [crowding]);
@@ -367,26 +424,35 @@ export default function App() {
       setFlashInkColor('#0f172a');
     }
     setFlashVisible(true);
-    if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
     flashTimerRef.current = window.setTimeout(() => setFlashVisible(false), cfg.exposureMs);
   }, [flashMemory]);
 
   const startMode = useCallback((mode: ModeId | null) => {
+    clearPendingFlashes();
     setActiveMode(mode);
     setTrialCount(0);
     setCorrectCount(0);
     setStreak(0);
     setFeedback(null);
     setIsPaused(false);
+    setBestLogMAR(null);
+    setBestLogCS(null);
+    setBestGaborPct(null);
+    setDuochromeChoice(null);
+    setColorVisionDone(false);
+    setColorBreakdown({ controlWrong: 0, rgWrong: 0, tritanWrong: 0 });
+    setPeriphVisible(false);
+    setFlashVisible(false);
     sessionStartRef.current = Date.now();
     if (!mode) return;
 
     if (mode === 'acuity') {
-      setBestLogMAR(acuity.logMAR);
       generateAcuityStimulus(acuity);
     } else if (mode === 'contrast') {
-      setBestLogCS(contrast.logCS);
       generateContrastStimulus(contrast);
+    } else if (mode === 'color-vision') {
+      setColorVision((prev) => ({ ...prev, plateIndex: 0 }));
     } else if (mode === 'saccades') {
       generateSaccadeStimulus();
     } else if (mode === 'accommodative') {
@@ -395,16 +461,15 @@ export default function App() {
       setAccommTimes([]);
       setAccommFarChar(pickRandom(SLOAN_LETTERS));
       setAccommNearChar(pickRandom(SLOAN_LETTERS));
-      accommSwitchTsRef.current = Date.now();
+      accommSwitchTsRef.current = 0; // exclude initial idle before first switch
     } else if (mode === 'peripheral') {
-      setTimeout(() => triggerPeripheralFlash(peripheral), 300);
+      delayedFlashRef.current = window.setTimeout(() => triggerPeripheralFlash(peripheral), 300);
     } else if (mode === 'gabor') {
-      setBestGaborPct(gabor.contrastPct);
       setGabor((prev) => ({ ...prev, orientationDeg: pickRandom(GABOR_ORIENTS) }));
     } else if (mode === 'crowding') {
       triggerCrowdingStimulus(crowding);
     } else if (mode === 'flash-memory') {
-      setTimeout(() => triggerFlashMemory(flashMemory), 250);
+      delayedFlashRef.current = window.setTimeout(() => triggerFlashMemory(flashMemory), 250);
     } else if (mode === 'break-coach') {
       setBreakIsRest(false);
       setBreakRemSec(
@@ -415,10 +480,10 @@ export default function App() {
     acuity,
     breakCoach.exercise,
     breakCoach.workMinutes,
+    clearPendingFlashes,
     contrast,
     crowding,
     flashMemory,
-    gabor.contrastPct,
     generateAcuityStimulus,
     generateContrastStimulus,
     generateSaccadeStimulus,
@@ -428,36 +493,45 @@ export default function App() {
     triggerPeripheralFlash,
   ]);
 
-  // Break coach timer loop
+  // Pure break coach countdown tick (zero side effects inside state updater)
   useEffect(() => {
     if (role !== 'display' || activeMode !== 'break-coach' || isPaused) return;
     if (breakCoach.exercise === 'blink') {
       const iv = window.setInterval(() => {
         setBlinkPulse(true);
         playSound('blink', settings.soundEnabled);
-        setTimeout(() => setBlinkPulse(false), 550);
+        delayedFlashRef.current = window.setTimeout(() => setBlinkPulse(false), 550);
       }, breakCoach.blinkIntervalSec * 1000);
       return () => window.clearInterval(iv);
     }
     if (breakCoach.exercise === 'figure8') return;
     const iv = window.setInterval(() => {
-      setBreakRemSec((sec) => {
-        if (sec > 1) return sec - 1;
-        playSound('complete', settings.soundEnabled);
-        if (breakCoach.exercise === '20-20-20') {
-          const nextRest = !breakIsRest;
-          setBreakIsRest(nextRest);
-          speakText(
-            nextRest ? 'Look twenty feet away and relax.' : 'Break finished. Welcome back.',
-            settings.ttsEnabled
-          );
-          return nextRest ? breakCoach.breakSeconds : breakCoach.workMinutes * 60;
-        }
-        return 60;
-      });
+      setBreakRemSec((sec) => (sec > 0 ? sec - 1 : 0));
     }, 1000);
     return () => window.clearInterval(iv);
-  }, [role, activeMode, isPaused, breakCoach, breakIsRest, settings.soundEnabled, settings.ttsEnabled]);
+  }, [role, activeMode, isPaused, breakCoach.exercise, breakCoach.blinkIntervalSec, settings.soundEnabled]);
+
+  // Handle break coach timer reaching zero cleanly outside updater
+  useEffect(() => {
+    if (role !== 'display' || activeMode !== 'break-coach' || isPaused) return;
+    if (breakCoach.exercise === 'blink' || breakCoach.exercise === 'figure8') return;
+    if (breakRemSec > 0) return;
+    playSound('complete', settings.soundEnabled);
+    if (breakCoach.exercise === '20-20-20') {
+      const nextRest = !breakIsRest;
+      setBreakIsRest(nextRest);
+      speakText(
+        nextRest ? 'Look twenty feet away and relax.' : 'Break finished. Welcome back.',
+        settings.ttsEnabled
+      );
+      setBreakRemSec(nextRest ? breakCoach.breakSeconds : breakCoach.workMinutes * 60);
+    } else if (breakCoach.exercise === 'palming') {
+      setIsPaused(true);
+      speakText('Palming rest complete. Slowly open your eyes.', settings.ttsEnabled);
+      showToast('Palming rest complete!');
+      setBreakRemSec(60);
+    }
+  }, [role, activeMode, isPaused, breakCoach, breakRemSec, breakIsRest, settings.soundEnabled, settings.ttsEnabled, showToast]);
 
   const finishAndSaveSession = useCallback(() => {
     if (!activeMode) return;
@@ -469,19 +543,53 @@ export default function App() {
     let label = 'Result';
     let value = acc ?? 0;
     let display = acc !== undefined ? `${acc}%` : 'Completed';
+    let notes: string | undefined;
+
+    // Prevent fake 0-trial saved records on scored tests/drills
+    const requiresTrial =
+      activeMode === 'acuity' ||
+      activeMode === 'contrast' ||
+      activeMode === 'gabor' ||
+      activeMode === 'color-vision' ||
+      activeMode === 'peripheral' ||
+      activeMode === 'crowding' ||
+      activeMode === 'flash-memory';
+
+    if (requiresTrial && trialCount === 0) {
+      showToast('Answer at least one trial before saving.');
+      return;
+    }
 
     if (activeMode === 'acuity') {
+      if (bestLogMAR === null) {
+        showToast('No correct answer recorded yet — keep stepping larger.');
+        return;
+      }
       label = 'LogMAR';
       value = Number(bestLogMAR.toFixed(2));
       display = `${logMARToSnellen20(bestLogMAR)} (${bestLogMAR.toFixed(1)})`;
     } else if (activeMode === 'contrast') {
+      if (bestLogCS === null) {
+        showToast('No correct answer recorded yet — lower logCS to retry.');
+        return;
+      }
       label = 'logCS';
       value = Number(bestLogCS.toFixed(2));
       display = `${bestLogCS.toFixed(2)} logCS`;
     } else if (activeMode === 'gabor') {
+      if (bestGaborPct === null) {
+        showToast('No correct tilt recorded yet — increase contrast to retry.');
+        return;
+      }
       label = 'Threshold %';
       value = Number(bestGaborPct.toFixed(1));
       display = `${bestGaborPct.toFixed(1)}% contrast`;
+    } else if (activeMode === 'color-vision') {
+      const parts: string[] = [];
+      if (colorBreakdown.controlWrong > 0) parts.push(`Ctrl:${colorBreakdown.controlWrong} miss`);
+      if (colorBreakdown.rgWrong > 0) parts.push(`R-G:${colorBreakdown.rgWrong} miss`);
+      if (colorBreakdown.tritanWrong > 0) parts.push(`B-Y:${colorBreakdown.tritanWrong} miss`);
+      notes = parts.length > 0 ? parts.join(', ') : 'All plates matched standard';
     } else if (activeMode === 'near-reading') {
       const lv = JAEGER_LEVELS[nearReading.jaegerIndex] ?? JAEGER_LEVELS[0];
       label = 'Jaeger';
@@ -498,10 +606,17 @@ export default function App() {
       label = 'Marked cells';
       value = amsler.markedCells.length;
       display = amsler.markedCells.length === 0 ? 'Normal (0)' : `${amsler.markedCells.length} marked`;
+      if (amsler.notes.trim()) notes = amsler.notes.trim();
     } else if (activeMode === 'astigmatism') {
-      label = 'Axis';
-      value = astigmatism.highlightedHour ?? 0;
-      display = astigmatism.highlightedHour ? `${astigmatism.highlightedHour} o'clock` : 'All equal';
+      if (astigmatism.subMode === 'duochrome') {
+        label = 'Duochrome';
+        value = duochromeChoice === 'red' ? -1 : duochromeChoice === 'green' ? 1 : 0;
+        display = duochromeChoice ? `${duochromeChoice.toUpperCase()} clearer` : 'Not selected';
+      } else {
+        label = 'Axis';
+        value = astigmatism.highlightedHour ?? 0;
+        display = astigmatism.highlightedHour ? `${astigmatism.highlightedHour} o'clock` : 'All equal';
+      }
     }
 
     const record: SessionRecord = {
@@ -518,6 +633,7 @@ export default function App() {
       accuracyPct: acc,
       trials: trialCount > 0 ? trialCount : undefined,
       distanceMeters: calibration.distanceMeters,
+      ...(notes ? { notes } : {}),
     };
 
     const next = appendSession(record);
@@ -529,12 +645,16 @@ export default function App() {
     accommRep,
     accommTimes,
     amsler.markedCells.length,
+    amsler.notes,
     astigmatism.highlightedHour,
+    astigmatism.subMode,
     bestGaborPct,
     bestLogCS,
     bestLogMAR,
     calibration.distanceMeters,
+    colorBreakdown,
     correctCount,
+    duochromeChoice,
     nearReading.jaegerIndex,
     settings.activeEye,
     settings.activeProfileId,
@@ -562,7 +682,7 @@ export default function App() {
         if (isCorrect) {
           setCorrectCount((c) => c + 1);
           setStreak((s) => s + 1);
-          setBestLogMAR((b) => Math.min(b, acuity.logMAR));
+          setBestLogMAR((b) => (b === null ? acuity.logMAR : Math.min(b, acuity.logMAR)));
           playSound('correct', settings.soundEnabled);
           setFeedback({ correct: true, text: `Correct! (${expected.toUpperCase()})`, ts: Date.now() });
           if (acuity.progression === 'adaptive') {
@@ -599,7 +719,7 @@ export default function App() {
         if (isCorrect) {
           setCorrectCount((c) => c + 1);
           setStreak((s) => s + 1);
-          setBestLogCS((b) => Math.max(b, contrast.logCS));
+          setBestLogCS((b) => (b === null ? contrast.logCS : Math.max(b, contrast.logCS)));
           playSound('correct', settings.soundEnabled);
           setFeedback({ correct: true, text: `Correct! (${contrastText})`, ts: Date.now() });
           if (contrast.progression === 'adaptive') {
@@ -617,7 +737,12 @@ export default function App() {
         }
         generateContrastStimulus();
       } else if (activeMode === 'color-vision') {
-        const plate = activePlates[Math.min(colorVision.plateIndex, activePlates.length - 1)];
+        if (colorVisionDone) {
+          showToast('All color plates finished — tap Save or Reset.');
+          return;
+        }
+        const safeIdx = Math.max(0, Math.min(colorVision.plateIndex, activePlates.length - 1));
+        const plate = activePlates[safeIdx];
         const isCorrect =
           forceResult === 'correct'
             ? true
@@ -631,16 +756,23 @@ export default function App() {
           setFeedback({ correct: true, text: `Matches standard (${plate.number})`, ts: Date.now() });
         } else {
           playSound('wrong', settings.soundEnabled);
+          setColorBreakdown((b) => ({
+            controlWrong: b.controlWrong + (plate.type === 'control' ? 1 : 0),
+            rgWrong: b.rgWrong + (plate.type === 'red-green' ? 1 : 0),
+            tritanWrong: b.tritanWrong + (plate.type === 'tritan' ? 1 : 0),
+          }));
           setFeedback({ correct: false, text: `Standard plate: ${plate.number}`, ts: Date.now() });
         }
-        if (colorVision.plateIndex < activePlates.length - 1) {
-          setColorVision((prev) => ({ ...prev, plateIndex: prev.plateIndex + 1 }));
+        if (safeIdx < activePlates.length - 1) {
+          setColorVision((prev) => ({ ...prev, plateIndex: safeIdx + 1 }));
         } else {
+          setColorVisionDone(true);
           showToast('Completed all color plates! Tap Save to log.');
         }
       } else if (activeMode === 'astigmatism' && astigmatism.subMode === 'duochrome') {
         playSound('click', settings.soundEnabled);
-        showToast(`Duochrome recorded: ${rawVal.toUpperCase()} clearer`);
+        setDuochromeChoice(rawVal.toLowerCase());
+        showToast(`Duochrome selected: ${rawVal.toUpperCase()} clearer — tap Save to record.`);
       } else if (activeMode === 'saccades' && saccades.subMode === 'saccade') {
         const ok = forceResult === 'correct' ? true : val === saccadeTarget.dir;
         setTrialCount((c) => c + 1);
@@ -668,7 +800,8 @@ export default function App() {
           playSound('wrong', settings.soundEnabled);
           setFeedback({ correct: false, text: `Was ${periphContent.toUpperCase()}`, ts: Date.now() });
         }
-        setTimeout(() => triggerPeripheralFlash(peripheral), 380);
+        if (delayedFlashRef.current !== null) window.clearTimeout(delayedFlashRef.current);
+        delayedFlashRef.current = window.setTimeout(() => triggerPeripheralFlash(peripheral), 380);
       } else if (activeMode === 'gabor') {
         const ok =
           forceResult === 'correct'
@@ -678,7 +811,7 @@ export default function App() {
         if (ok) {
           setCorrectCount((c) => c + 1);
           setStreak((s) => s + 1);
-          setBestGaborPct((b) => Math.min(b, gabor.contrastPct));
+          setBestGaborPct((b) => (b === null ? gabor.contrastPct : Math.min(b, gabor.contrastPct)));
           playSound('correct', settings.soundEnabled);
           setFeedback({ correct: true, text: 'Correct tilt!', ts: Date.now() });
           setGabor((prev) => ({
@@ -724,7 +857,8 @@ export default function App() {
           playSound('wrong', settings.soundEnabled);
           setFeedback({ correct: false, text: `Was ${flashAnswer}`, ts: Date.now() });
         }
-        setTimeout(() => triggerFlashMemory(flashMemory), 350);
+        if (delayedFlashRef.current !== null) window.clearTimeout(delayedFlashRef.current);
+        delayedFlashRef.current = window.setTimeout(() => triggerFlashMemory(flashMemory), 350);
       }
     },
     [
@@ -770,27 +904,38 @@ export default function App() {
     };
 
     switch (activeMode) {
-      case 'acuity':
+      case 'acuity': {
+        const multi = acuityItems.length > 1;
         return {
           ...base,
-          kind: acuity.optotypeSet === 'tumbling-e' || acuity.optotypeSet === 'landolt-c' ? 'direction4' : acuity.optotypeSet === 'numbers' ? 'numbers' : 'letters',
+          kind:
+            acuity.optotypeSet === 'tumbling-e' || acuity.optotypeSet === 'landolt-c'
+              ? 'direction4'
+              : multi
+                ? 'flash-text'
+                : acuity.optotypeSet === 'numbers'
+                  ? 'numbers'
+                  : 'letters',
           promptLabel:
             acuity.optotypeSet === 'tumbling-e'
               ? 'Which way does E point?'
               : acuity.optotypeSet === 'landolt-c'
                 ? 'Where is the gap in C?'
-                : 'Identify the optotype',
+                : multi
+                  ? `Type all ${acuityItems.length} characters`
+                  : 'Identify the optotype',
           subLabel: `${acuity.progression === 'adaptive' ? 'Adaptive staircase' : 'Manual explore'}`,
           choices: acuity.optotypeSet === 'numbers' ? [...NUMERIC_OPTOTYPES] : [...SLOAN_LETTERS],
           answerKey: acuityItems.join(' ').toUpperCase(),
           currentMetric: `${logMARToSnellen20(acuity.logMAR)} (${acuity.logMAR.toFixed(1)})`,
         };
+      }
       case 'contrast':
         return {
           ...base,
-          kind: 'letters',
-          promptLabel: 'Read the fading letter(s)',
-          subLabel: contrast.mode === 'triplet' ? 'Enter or mark triplet' : 'Select matching Sloan letter',
+          kind: contrast.mode === 'triplet' ? 'flash-text' : 'letters',
+          promptLabel: contrast.mode === 'triplet' ? 'Type the 3-letter triplet' : 'Read the fading letter',
+          subLabel: contrast.mode === 'triplet' ? 'Enter all 3 letters in order' : 'Select matching Sloan letter',
           answerKey: contrastText,
           currentMetric: `${contrast.logCS.toFixed(2)} logCS`,
         };
@@ -802,15 +947,16 @@ export default function App() {
           currentMetric: `${legibility.fontSizePx}px`,
         };
       case 'color-vision': {
-        const plate = activePlates[Math.min(colorVision.plateIndex, activePlates.length - 1)];
+        const safeIdx = Math.max(0, Math.min(colorVision.plateIndex, activePlates.length - 1));
+        const plate = activePlates[safeIdx];
         return {
           ...base,
           kind: 'color-vision',
-          promptLabel: 'What number do you see?',
-          subLabel: `Plate ${colorVision.plateIndex + 1} of ${activePlates.length}`,
+          promptLabel: colorVisionDone ? 'All plates finished!' : 'What number do you see?',
+          subLabel: `Plate ${safeIdx + 1} of ${activePlates.length}`,
           totalTrials: activePlates.length,
-          answerKey: plate.number,
-          currentMetric: `Plate ${colorVision.plateIndex + 1}/${activePlates.length}`,
+          answerKey: `${plate.number} (def: ${plate.altDeficient})`,
+          currentMetric: `Plate ${safeIdx + 1}/${activePlates.length}`,
         };
       }
       case 'astigmatism':
@@ -963,7 +1109,16 @@ export default function App() {
         setLegibility((p) => ({ ...p, ...patch }));
         break;
       case 'colorVision':
-        setColorVision((p) => ({ ...p, ...patch }));
+        setColorVision((p) => {
+          const next = { ...p, ...patch };
+          const list =
+            next.filterType === 'all'
+              ? ISHIHARA_PLATES
+              : ISHIHARA_PLATES.filter((pl) => pl.type === 'control' || pl.type === next.filterType);
+          next.plateIndex = clamp(next.plateIndex, 0, Math.max(0, list.length - 1));
+          if ('filterType' in patch) setColorVisionDone(false);
+          return next;
+        });
         break;
       case 'astigmatism':
         setAstigmatism((p) => ({ ...p, ...patch }));
@@ -1043,17 +1198,23 @@ export default function App() {
       else if (activeMode === 'crowding') triggerCrowdingStimulus();
       else if (activeMode === 'flash-memory') triggerFlashMemory();
       else if (activeMode === 'accommodative') {
-        const dt = Date.now() - accommSwitchTsRef.current;
-        accommSwitchTsRef.current = Date.now();
-        setAccommTimes((prev) => [...prev, dt]);
+        const now = Date.now();
+        if (accommSwitchTsRef.current > 0) {
+          setAccommTimes((prev) => [...prev, now - accommSwitchTsRef.current]);
+        }
+        accommSwitchTsRef.current = now;
         playSound('switch', settings.soundEnabled);
         if (accommPhase === 'display') {
           setAccommPhase('remote');
           setAccommNearChar(pickRandom(SLOAN_LETTERS));
+        } else if (accommRep >= accommodative.totalReps) {
+          playSound('complete', settings.soundEnabled);
+          showToast(`Completed all ${accommodative.totalReps} Near-Far reps! Tap Save to log.`);
+          setAccommPhase('display');
         } else {
           setAccommPhase('display');
           setAccommFarChar(pickRandom(SLOAN_LETTERS));
-          setAccommRep((r) => (r >= accommodative.totalReps ? r : r + 1));
+          setAccommRep((r) => r + 1);
         }
       }
     }
@@ -1079,11 +1240,13 @@ export default function App() {
   msgHandlerRef.current = (msg: PeerMessage) => {
     if (role === 'remote') {
       if (msg.type === 'STATE_SYNC') {
-        setRemoteSnapshot(msg.snapshot);
+        setRemoteSnapshot((prev) =>
+          prev && msg.snapshot.updatedAt < prev.updatedAt ? prev : msg.snapshot
+        );
       }
       return;
     }
-    // Display host handles incoming remote commands
+    // Display host handles incoming validated remote commands
     if (msg.type === 'SET_MODE') startMode(msg.mode);
     else if (msg.type === 'SET_EYE') setSettings((s) => ({ ...s, activeEye: msg.eye }));
     else if (msg.type === 'ANSWER') handleAnswer(msg.value);
@@ -1109,16 +1272,20 @@ export default function App() {
       },
       onMessage: (msg) => msgHandlerRef.current(msg),
       onLatency: (rtt) => setLatencyMs(rtt),
-      onBrokerReady: (idx) => setRelayBrokerIdx(idx),
+      onBrokerReady: (idx, encrypted) => {
+        setRelayBrokerIdx(idx);
+        setRelayEncrypted(encrypted);
+      },
     });
     peerRef.current = link;
     link.startHost();
     setRoomCode(link.roomCode);
+    setRoomSecret(link.secretToken);
     setRelayBrokerIdx(link.brokerIndex);
     setRole('display');
   }, []);
 
-  const connectRemote = useCallback((code: string, brokerIdx?: number) => {
+  const connectRemote = useCallback((code: string, brokerIdx?: number, secretToken?: string) => {
     peerRef.current?.cleanup();
     const link = new PeerLink('remote', {
       onStatus: (st, detail) => {
@@ -1129,14 +1296,14 @@ export default function App() {
       onLatency: (rtt) => setLatencyMs(rtt),
     });
     peerRef.current = link;
-    link.connectToHost(code, brokerIdx);
+    link.connectToHost(code, brokerIdx, secretToken);
     setRoomCode(code);
   }, []);
 
   // Auto-cleanup peer on unmount
   useEffect(() => () => peerRef.current?.cleanup(), []);
 
-  // Push STATE_SYNC to remote whenever relevant state changes
+  // Push STATE_SYNC to remote (throttled & skips 1 Hz break timer countdown spam)
   const snapshot: SyncedStateSnapshot = useMemo(
     () => ({
       activeMode,
@@ -1182,10 +1349,27 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (role === 'display' && peerRef.current?.isConnected()) {
-      peerRef.current.send({ type: 'STATE_SYNC', snapshot });
-    }
-  }, [role, snapshot, connStatus]);
+    if (role !== 'display' || !peerRef.current?.isConnected()) return;
+    // Key excludes updatedAt and ticking breakCoach MM:SS countdown string to avoid 1 Hz MQTT floods
+    const keyPayload = JSON.stringify({
+      ...snapshot,
+      updatedAt: 0,
+      prompt: activeMode === 'break-coach' ? { ...snapshot.prompt, currentMetric: '' } : snapshot.prompt,
+    });
+    if (keyPayload === lastSyncPayloadKeyRef.current && connStatus === 'connected') return;
+    lastSyncPayloadKeyRef.current = keyPayload;
+
+    if (syncThrottleRef.current !== null) window.clearTimeout(syncThrottleRef.current);
+    syncThrottleRef.current = window.setTimeout(() => {
+      syncThrottleRef.current = null;
+      if (peerRef.current?.isConnected()) {
+        peerRef.current.send({ type: 'STATE_SYNC', snapshot: { ...snapshot, updatedAt: Date.now() } });
+      }
+    }, 60);
+    return () => {
+      if (syncThrottleRef.current !== null) window.clearTimeout(syncThrottleRef.current);
+    };
+  }, [role, snapshot, connStatus, activeMode]);
 
   // Keyboard shortcuts for Solo mode on Display
   useEffect(() => {
@@ -1214,7 +1398,10 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [activeMode, handleAnswer, handleControl, role]);
 
-  const remoteUrl = useMemo(() => (roomCode ? buildRemoteJoinUrl(roomCode, relayBrokerIdx) : ''), [roomCode, relayBrokerIdx]);
+  const remoteUrl = useMemo(
+    () => (roomCode ? buildRemoteJoinUrl(roomCode, relayBrokerIdx, roomSecret) : ''),
+    [roomCode, relayBrokerIdx, roomSecret]
+  );
   const phys = useMemo(() => computePhysicalScreenInches(calibration), [calibration]);
   const dailyStreak = useMemo(() => computeStreakDays(sessions, settings.activeProfileId), [sessions, settings.activeProfileId]);
 
@@ -1231,12 +1418,15 @@ export default function App() {
       <RemoteView
         initialCode={initialUrl.code}
         initialBrokerIndex={initialUrl.brokerIndex}
+        initialSecretToken={initialUrl.secretToken}
         connectionStatus={connStatus}
         statusDetail={connDetail}
         latencyMs={latencyMs}
         snapshot={remoteSnapshot}
         soundEnabled={settings.soundEnabled}
         hapticsEnabled={settings.hapticsEnabled}
+        onToggleSound={() => setSettings((s) => ({ ...s, soundEnabled: !s.soundEnabled }))}
+        onToggleHaptics={() => setSettings((s) => ({ ...s, hapticsEnabled: !s.hapticsEnabled }))}
         onConnect={connectRemote}
         onDisconnect={goHome}
         onSend={(msg) => peerRef.current?.send(msg)}
@@ -1285,11 +1475,17 @@ export default function App() {
                 )}
               </button>
               <button
-                onClick={() => setSettings((s) => ({ ...s, theme: s.theme === 'dark' ? 'light' : 'dark' }))}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
-                title="Toggle theme"
+                onClick={() =>
+                  setSettings((s) => ({
+                    ...s,
+                    theme: s.theme === 'light' ? 'low-glare' : s.theme === 'low-glare' ? 'dark' : 'light',
+                  }))
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold"
+                title={`Theme: ${settings.theme} (click to cycle)`}
               >
                 {settings.theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
+                <span className="hidden md:inline capitalize">{settings.theme === 'low-glare' ? 'Warm' : settings.theme}</span>
               </button>
             </div>
           </div>
@@ -1477,6 +1673,7 @@ export default function App() {
               const next = profiles.filter((p) => p.id !== id);
               setProfiles(next);
               saveProfiles(next);
+              setSessions(deleteSessionsForProfile(id));
               if (settings.activeProfileId === id && next[0]) {
                 setSettings((s) => ({ ...s, activeProfileId: next[0].id }));
               }
@@ -1521,13 +1718,13 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Eye Selector */}
-          <div className="hidden sm:inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
+          {/* Eye Selector (accessible on mobile too) */}
+          <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[10px] sm:text-[11px] font-bold">
             {(['OD', 'OS', 'OU'] as EyeSide[]).map((eye) => (
               <button
                 key={eye}
                 onClick={() => setSettings((s) => ({ ...s, activeEye: eye }))}
-                className={`px-2 py-1 rounded-lg ${
+                className={`px-1.5 sm:px-2 py-1 rounded-lg ${
                   settings.activeEye === eye ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-500'
                 }`}
               >
@@ -1542,11 +1739,19 @@ export default function App() {
             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition ${
               connStatus === 'connected'
                 ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
-                : 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300'
+                : connStatus === 'error'
+                  ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-200'
+                  : 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300'
             }`}
           >
             <Wifi className="w-3.5 h-3.5" />
-            <span>{connStatus === 'connected' ? `Paired${latencyMs ? ` · ${latencyMs}ms` : ''}` : `Pair: ${roomCode}`}</span>
+            <span className="hidden sm:inline">
+              {connStatus === 'connected'
+                ? `Paired${latencyMs ? ` · ${latencyMs}ms` : ''}`
+                : connStatus === 'error'
+                  ? 'Pair Error'
+                  : `Pair: ${roomCode}`}
+            </span>
           </button>
 
           <button
@@ -1559,9 +1764,20 @@ export default function App() {
           <button
             onClick={() => setSettings((s) => ({ ...s, soundEnabled: !s.soundEnabled }))}
             className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
-            title="Toggle sound"
+            title={settings.soundEnabled ? 'Sound ON (click to mute)' : 'Sound OFF (click to enable)'}
           >
             {settings.soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
+          </button>
+          <button
+            onClick={() => setSettings((s) => ({ ...s, ttsEnabled: !s.ttsEnabled }))}
+            className={`hidden md:inline-flex items-center px-2 py-1.5 rounded-xl border text-[10px] font-bold ${
+              settings.ttsEnabled
+                ? 'border-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                : 'border-slate-200 dark:border-slate-700 text-slate-500'
+            }`}
+            title="Toggle spoken voice prompts (TTS)"
+          >
+            TTS
           </button>
           <button
             onClick={() => setShowAnalytics(true)}
@@ -1782,8 +1998,8 @@ export default function App() {
               />
             )}
 
-            {/* Floating feedback chip */}
-            {feedback && Date.now() - feedback.ts < 1400 && (
+            {/* Floating feedback chip (auto-expires via useEffect) */}
+            {feedback && (
               <div
                 className={`absolute top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full text-xs font-bold shadow-md ${
                   feedback.correct ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
@@ -1831,18 +2047,39 @@ export default function App() {
 
       {/* QR Pairing Popup Modal */}
       {showQrModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Wireless phone remote pairing"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowQrModal(false);
+          }}
+        >
           <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 text-center space-y-4 shadow-2xl">
             <h3 className="font-bold text-lg">Wireless Phone Remote</h3>
             {remoteUrl && <QrCodeBox value={remoteUrl} size={210} className="mx-auto" />}
             <div className="font-mono text-2xl font-extrabold tracking-[0.25em]">{roomCode}</div>
+            <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+              {relayEncrypted ? 'QR uses 128-bit AES-256-GCM key · Manual uses PBKDF2' : 'Warning: HTTP context is unencrypted'}
+            </div>
             <p className="text-xs text-slate-500">{connDetail || 'Scan with your phone camera to connect instantly.'}</p>
-            <button
-              onClick={() => setShowQrModal(false)}
-              className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-sm"
-            >
-              Done
-            </button>
+            <div className="flex gap-2">
+              {connStatus === 'error' && (
+                <button
+                  onClick={startDisplayHost}
+                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm"
+                >
+                  New Code
+                </button>
+              )}
+              <button
+                onClick={() => setShowQrModal(false)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-sm"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1873,6 +2110,7 @@ export default function App() {
             const next = profiles.filter((p) => p.id !== id);
             setProfiles(next);
             saveProfiles(next);
+            setSessions(deleteSessionsForProfile(id));
             if (settings.activeProfileId === id && next[0]) {
               setSettings((s) => ({ ...s, activeProfileId: next[0].id }));
             }

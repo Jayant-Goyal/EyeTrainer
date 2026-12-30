@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AccommodativeConfig,
   BreakCoachConfig,
@@ -29,15 +29,19 @@ export const SaccadesDisplayView: React.FC<{
   isRunning: boolean;
 }> = ({ config, targetPos, direction, isRunning }) => {
   const [pursuitPos, setPursuitPos] = useState({ x: 50, y: 50 });
+  const elapsedRef = useRef(0);
 
   useEffect(() => {
     if (config.subMode !== 'pursuit' || !isRunning) return;
     let raf = 0;
-    const start = performance.now();
+    let lastNow = performance.now();
     const speed = 0.25 + config.speedLevel * 0.17;
 
     const tick = (now: number) => {
-      const t = ((now - start) / 1000) * speed;
+      const dt = Math.min(0.1, (now - lastNow) / 1000);
+      lastNow = now;
+      elapsedRef.current += dt * speed;
+      const t = elapsedRef.current;
       let x = 50;
       let y = 50;
       if (config.pattern === 'horizontal') {
@@ -220,12 +224,13 @@ export const GaborDisplayView: React.FC<{
 }> = ({ config, calibration }) => {
   const ppd = pxPerDegree(calibration.distanceMeters, calibration.pxPerMm);
   const sizePx = Math.max(180, Math.min(380, ppd * config.sizeDeg));
-  const cyclesPerPatch = Math.max(3, Math.min(18, config.spatialFreqCpd * config.sizeDeg * 0.55));
+  // Exact spatial cycles across patch diameter (cpd * degrees)
+  const cyclesPerPatch = Math.max(2, Math.min(24, config.spatialFreqCpd * config.sizeDeg));
 
   return (
     <div
       className="flex flex-col items-center justify-center w-full h-full px-6 py-10 relative"
-      style={{ backgroundColor: '#808080' }}
+      style={{ backgroundColor: '#bcbcbc' }}
     >
       <GaborPatchCanvas
         sizePx={sizePx}
@@ -233,7 +238,7 @@ export const GaborDisplayView: React.FC<{
         cyclesPerPatch={cyclesPerPatch}
         orientationDeg={config.orientationDeg}
       />
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-3 px-4 py-1.5 rounded-full bg-slate-900/75 text-white text-xs font-mono">
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-3 px-4 py-1.5 rounded-full bg-slate-900/80 text-white text-xs font-mono">
         <span>Contrast <strong>{config.contrastPct.toFixed(1)}%</strong></span>
         <span>·</span>
         <span>{config.spatialFreqCpd.toFixed(1)} cpd</span>
@@ -291,13 +296,17 @@ export const BreakCoachDisplayView: React.FC<{
   isRunning: boolean;
 }> = ({ config, remainingSec, totalSec, isBreakPhase, blinkPulse, isRunning }) => {
   const [figPos, setFigPos] = useState({ x: 50, y: 50 });
+  const elapsedRef = useRef(0);
 
   useEffect(() => {
     if (config.exercise !== 'figure8' || !isRunning) return;
     let raf = 0;
-    const start = performance.now();
+    let lastNow = performance.now();
     const tick = (now: number) => {
-      const t = (now - start) / 1400;
+      const dt = Math.min(0.1, (now - lastNow) / 1000);
+      lastNow = now;
+      elapsedRef.current += dt / 1.4;
+      const t = elapsedRef.current;
       setFigPos({
         x: 50 + Math.sin(t) * 34,
         y: 50 + Math.sin(t * 2) * 20,

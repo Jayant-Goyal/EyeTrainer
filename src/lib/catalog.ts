@@ -173,8 +173,8 @@ export const ISHIHARA_PLATES: IshiharaPlate[] = [
     number: '42',
     altDeficient: '4 or 2',
     title: 'Protan / Deutan Plate E',
-    fgPalette: ['#d45759', '#c2474b', '#df6d6b', '#b13c43'],
-    bgPalette: ['#7f8f83', '#929e93', '#6f8075', '#a3afa2'],
+    fgPalette: ['#d96d6b', '#c75c5b', '#e2817d', '#b85050'],
+    bgPalette: ['#7e9285', '#8fa396', '#6d8174', '#9fb0a5'],
   },
   {
     id: 7,
@@ -191,8 +191,9 @@ export const ISHIHARA_PLATES: IshiharaPlate[] = [
     number: '5',
     altDeficient: 'nothing',
     title: 'Blue-Yellow (Tritan) Plate A',
-    fgPalette: ['#8b5cf6', '#7c3aed', '#a78bfa', '#6d28d9'],
-    bgPalette: ['#d9b94e', '#cbb047', '#e3c862', '#bfa23e'],
+    // Luminance-matched violet vs muted ochre (avoids dark-purple vs bright-yellow leak)
+    fgPalette: ['#a488d9', '#9478c9', '#b59ce5', '#876cb8'],
+    bgPalette: ['#b9a45c', '#aa9650', '#c7b269', '#9c8844'],
   },
   {
     id: 9,
@@ -200,8 +201,8 @@ export const ISHIHARA_PLATES: IshiharaPlate[] = [
     number: '9',
     altDeficient: 'nothing',
     title: 'Blue-Yellow (Tritan) Plate B',
-    fgPalette: ['#3b82f6', '#2563eb', '#60a5fa', '#4f7de8'],
-    bgPalette: ['#78b39a', '#68a38b', '#8cc2ab', '#5b947d'],
+    fgPalette: ['#6c91dc', '#5b80cc', '#7da2ea', '#4f73be'],
+    bgPalette: ['#6fa690', '#609680', '#7eb59f', '#548772'],
   },
 ];
 
