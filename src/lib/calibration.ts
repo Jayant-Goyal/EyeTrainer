@@ -167,10 +167,10 @@ export function fontSizePxForLogMAR(logMAR: number, distanceMeters: number, pxPe
 
 /**
  * Convert Pelli-Robson log contrast sensitivity (logCS) to Weber contrast fraction (0..1).
- * logCS = -log10(contrast), so contrast = 10^(-logCS).
+ * logCS = -log10(contrast), so contrast = 10^(-logCS). Supports up to logCS 3.00 (0.10%).
  */
 export function logCSToContrastFraction(logCS: number): number {
-  return clamp(Math.pow(10, -logCS), 0.002, 1);
+  return clamp(Math.pow(10, -logCS), 0.0005, 1);
 }
 
 export function logCSToPercent(logCS: number): number {
@@ -226,43 +226,88 @@ function srgbByteToLinear(byte: number): number {
   return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
 }
 
-export function contrastColorPair(
-  logCS: number,
-  inverted: boolean
-): { fg: string; bg: string; contrastPct: number; nominalPct: number; atBitLimit: boolean; deltaSteps: number } {
+export interface ContrastPairResult {
+  fg: string;
+  bg: string;
+  fgByte: number; // nearest integer byte (or lower/higher dither target)
+  hiByte: number; // integer byte above target
+  loByte: number; // integer byte below target
+  bgByte: number;
+  ditherProbLo: number; // probability [0..1] of drawing loByte on a 1x1 native pixel
+  contrastPct: number;
+  nominalPct: number;
+  atBitLimit: boolean;
+  isSubBit: boolean;
+  deltaSteps: number;
+}
+
+export function contrastColorPair(logCS: number, inverted: boolean): ContrastPairResult {
   const c = logCSToContrastFraction(logCS);
   const nominalPct = Number((c * 100).toFixed(2));
+
   if (!inverted) {
-    // True neutral white bg (255,255,255), gamma-accurate darker neutral gray fg
-    const bgVal = 255;
-    const bgLin = srgbByteToLinear(bgVal);
-    const fgLin = bgLin * (1 - c);
-    const fgVal = Math.min(254, linearToSrgbByte(fgLin));
-    const actualC = (bgLin - srgbByteToLinear(fgVal)) / bgLin;
+    // True neutral white bg (255,255,255), exact gamma-linearized Weber contrast: L_fg = L_bg * (1 - c)
+    const bgByte = 255;
+    const bgLin = srgbByteToLinear(bgByte);
+    const fgLin = clamp(bgLin * (1 - c), 0, bgLin);
+    // Find surrounding integer sRGB bytes bracketing fgLin
+    const exactFgFloat = (fgLin <= 0.0031308 ? fgLin * 12.92 : 1.055 * Math.pow(fgLin, 1 / 2.4) - 0.055) * 255;
+    const loByte = clamp(Math.floor(exactFgFloat), 0, 254);
+    const hiByte = clamp(loByte + 1, 1, 255);
+    const loLin = srgbByteToLinear(loByte);
+    const hiLin = srgbByteToLinear(hiByte);
+    const ditherProbLo = hiLin > loLin ? clamp((hiLin - fgLin) / (hiLin - loLin), 0, 1) : 1;
+    const isSubBit = hiByte === bgByte && ditherProbLo > 0 && ditherProbLo < 0.99;
+
+    const fgByte = Math.min(254, linearToSrgbByte(fgLin));
+    const effLin = isSubBit ? fgLin : srgbByteToLinear(fgByte);
+    const actualC = (bgLin - effLin) / bgLin;
     return {
-      fg: `rgb(${fgVal}, ${fgVal}, ${fgVal})`,
+      fg: `rgb(${fgByte}, ${fgByte}, ${fgByte})`,
       bg: '#ffffff',
+      fgByte,
+      hiByte,
+      loByte,
+      bgByte,
+      ditherProbLo,
       contrastPct: Number((actualC * 100).toFixed(2)),
       nominalPct,
-      atBitLimit: bgVal - fgVal <= 1,
-      deltaSteps: bgVal - fgVal,
+      atBitLimit: bgByte - fgByte <= 1,
+      isSubBit,
+      deltaSteps: bgByte - fgByte,
     };
   }
-  // True neutral dark gray bg (56,56,56) — zero blue tint & much finer 8-bit luminance steps than near-black
-  // Target positive Weber contrast C = (L_fg - L_bg) / L_bg -> Michelson-mapped for 0..1 dynamic range
-  const bgVal = 56;
-  const bgLin = srgbByteToLinear(bgVal);
-  const maxLin = 1.0;
-  const fgLin = bgLin + (maxLin - bgLin) * c;
-  const fgVal = Math.max(bgVal + 1, linearToSrgbByte(fgLin));
-  const actualMichelson = (srgbByteToLinear(fgVal) - bgLin) / (srgbByteToLinear(fgVal) + bgLin);
+
+  // True neutral dark gray bg (56,56,56): exact Weber positive contrast L_fg = L_bg * (1 + c)
+  // Using L_bg * (1 + c) instead of (1 - L_bg) * c lets dark mode step cleanly all the way down to 1/255 & sub-bit!
+  const bgByte = 56;
+  const bgLin = srgbByteToLinear(bgByte);
+  const fgLin = clamp(bgLin * (1 + c), bgLin, 1.0);
+  const exactFgFloat = (fgLin <= 0.0031308 ? fgLin * 12.92 : 1.055 * Math.pow(fgLin, 1 / 2.4) - 0.055) * 255;
+  const loByte = clamp(Math.floor(exactFgFloat), bgByte, 254);
+  const hiByte = clamp(loByte + 1, bgByte + 1, 255);
+  const loLin = srgbByteToLinear(loByte);
+  const hiLin = srgbByteToLinear(hiByte);
+  // Fraction of pixels that should be loByte to hit exact mean luminance fgLin
+  const ditherProbLo = hiLin > loLin ? clamp((hiLin - fgLin) / (hiLin - loLin), 0, 1) : 0;
+  const isSubBit = loByte === bgByte && ditherProbLo > 0.01 && ditherProbLo < 1;
+
+  const fgByte = Math.max(bgByte + 1, linearToSrgbByte(fgLin));
+  const effLin = isSubBit ? fgLin : srgbByteToLinear(fgByte);
+  const actualWeber = (effLin - bgLin) / bgLin;
   return {
-    fg: `rgb(${fgVal}, ${fgVal}, ${fgVal})`,
-    bg: `rgb(${bgVal}, ${bgVal}, ${bgVal})`,
-    contrastPct: Number((actualMichelson * 100).toFixed(2)),
+    fg: `rgb(${fgByte}, ${fgByte}, ${fgByte})`,
+    bg: `rgb(${bgByte}, ${bgByte}, ${bgByte})`,
+    fgByte,
+    hiByte,
+    loByte,
+    bgByte,
+    ditherProbLo,
+    contrastPct: Number((actualWeber * 100).toFixed(2)),
     nominalPct,
-    atBitLimit: fgVal - bgVal <= 1,
-    deltaSteps: fgVal - bgVal,
+    atBitLimit: fgByte - bgByte <= 1,
+    isSubBit,
+    deltaSteps: fgByte - bgByte,
   };
 }
 

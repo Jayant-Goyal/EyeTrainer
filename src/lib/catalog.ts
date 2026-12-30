@@ -4,11 +4,11 @@ export const SLOAN_LETTERS = ['C', 'D', 'H', 'K', 'N', 'O', 'R', 'S', 'V', 'Z'] 
 export const NUMERIC_OPTOTYPES = ['2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
 export const LOGMAR_STEPS = [
-  1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.0, -0.1, -0.2, -0.3,
+  1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.0, -0.1, -0.2, -0.3, -0.4, -0.5,
 ] as const;
 
 export const LOGCS_STEPS = [
-  0.0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.05, 1.2, 1.35, 1.5, 1.65, 1.8, 1.95, 2.1, 2.25,
+  0.0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.05, 1.2, 1.35, 1.5, 1.65, 1.8, 1.95, 2.1, 2.25, 2.4, 2.55, 2.7, 2.85, 3.0,
 ] as const;
 
 export interface FontPresetMeta {
@@ -97,8 +97,10 @@ export interface JaegerLevel {
   capHeightMmAt40cm: number;
 }
 
-// Calibrated physical reading heights at ~40cm (0.4 m)
+// Calibrated physical reading heights at ~40cm (0.4 m) — extends down to ultra-fine J00 micro-print
 export const JAEGER_LEVELS: JaegerLevel[] = [
+  { j: 'J00', n: 'N2.5', logMAR: -0.2, pointSize: 2.5, capHeightMmAt40cm: 0.37 },
+  { j: 'J0', n: 'N3', logMAR: -0.1, pointSize: 3, capHeightMmAt40cm: 0.46 },
   { j: 'J1', n: 'N4', logMAR: 0.0, pointSize: 4, capHeightMmAt40cm: 0.58 },
   { j: 'J1+', n: 'N5', logMAR: 0.1, pointSize: 5, capHeightMmAt40cm: 0.73 },
   { j: 'J2', n: 'N6', logMAR: 0.18, pointSize: 6, capHeightMmAt40cm: 0.88 },
@@ -204,6 +206,61 @@ export const ISHIHARA_PLATES: IshiharaPlate[] = [
     fgPalette: ['#6c91dc', '#5b80cc', '#7da2ea', '#4f73be'],
     bgPalette: ['#6fa690', '#609680', '#7eb59f', '#548772'],
   },
+  // Hard / Subtle Low-Chroma Screening Plates (Plates 10–15)
+  {
+    id: 10,
+    type: 'red-green',
+    number: '16',
+    altDeficient: 'nothing',
+    title: 'Subtle Red-Green Plate G (Hard)',
+    fgPalette: ['#a88c7b', '#b29584', '#9c8070', '#ba9d8c'],
+    bgPalette: ['#8e9784', '#98a18e', '#848d7a', '#a1aa97'],
+  },
+  {
+    id: 11,
+    type: 'red-green',
+    number: '97',
+    altDeficient: 'nothing',
+    title: 'Subtle Red-Green Plate H (Hard)',
+    fgPalette: ['#9f8e83', '#a9988d', '#948378', '#b1a095'],
+    bgPalette: ['#8d988c', '#97a296', '#838e82', '#9ea99d'],
+  },
+  {
+    id: 12,
+    type: 'red-green',
+    number: '38',
+    altDeficient: 'nothing',
+    title: 'Ultra-Subtle Red-Green Plate I',
+    fgPalette: ['#9a8f89', '#a39892', '#90857f', '#aba09a'],
+    bgPalette: ['#8e9590', '#979e99', '#858c87', '#a0a7a2'],
+  },
+  {
+    id: 13,
+    type: 'tritan',
+    number: '45',
+    altDeficient: 'nothing',
+    title: 'Subtle Tritan Plate C (Hard)',
+    fgPalette: ['#8e95b5', '#989fbf', '#838aaa', '#a2a9c8'],
+    bgPalette: ['#9a9d8a', '#a4a794', '#909380', '#adb09d'],
+  },
+  {
+    id: 14,
+    type: 'tritan',
+    number: '63',
+    altDeficient: 'nothing',
+    title: 'Ultra-Subtle Tritan Plate D',
+    fgPalette: ['#8c95a8', '#969fb2', '#828b9e', '#a0a9bc'],
+    bgPalette: ['#949a90', '#9ea49a', '#8a9086', '#a8aea4'],
+  },
+  {
+    id: 15,
+    type: 'red-green',
+    number: '148',
+    altDeficient: 'nothing',
+    title: '3-Digit Subtle Plate J (Expert)',
+    fgPalette: ['#a48b80', '#ad9489', '#998075', '#b59c91'],
+    bgPalette: ['#8d9689', '#97a093', '#838c7f', '#a1aa9d'],
+  },
 ];
 
 export const FLASH_WORDS = [
@@ -211,6 +268,7 @@ export const FLASH_WORDS = [
   'DEPTH', 'RANGE', 'SPARK', 'QUIET', 'SWIFT', 'GLIDE', 'PRISM', 'CHART', 'COLOR', 'SCALE',
   'BRIGHT', 'SMOOTH', 'CALM', 'STEADY', 'ANGLE', 'CURVE', 'TRACK', 'FIELD', 'POINT', 'TRACE',
   'WINDOW', 'FOREST', 'PLANET', 'GARDEN', 'SILVER', 'BRIDGE', 'STREAM', 'MOTION', 'CIRCLE', 'VECTOR',
+  'HORIZON', 'SPECTRUM', 'SYMMETRY', 'REFRACT', 'CONTRAST', 'MERIDIAN', 'THRESHOLD', 'LUMINANCE', 'ACUITY', 'PHOTON',
 ];
 
 export const STROOP_ITEMS = [
@@ -219,6 +277,9 @@ export const STROOP_ITEMS = [
   { name: 'GREEN', hex: '#16a34a' },
   { name: 'AMBER', hex: '#d97706' },
   { name: 'PURPLE', hex: '#7c3aed' },
+  { name: 'CYAN', hex: '#0891b2' },
+  { name: 'PINK', hex: '#db2777' },
+  { name: 'TEAL', hex: '#0f766e' },
 ] as const;
 
 export const LEGIBILITY_COLOR_PRESETS = [

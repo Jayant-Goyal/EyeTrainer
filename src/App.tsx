@@ -44,6 +44,7 @@ import type {
   ContrastConfig,
   CrowdingConfig,
   Direction,
+  Direction8,
   EyeSide,
   FlashMemoryConfig,
   GaborConfig,
@@ -143,6 +144,7 @@ const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
 };
 
 const DIRS4: Direction[] = ['up', 'down', 'left', 'right'];
+const DIRS8: Direction8[] = ['up', 'up-right', 'right', 'down-right', 'down', 'down-left', 'left', 'up-left'];
 const GABOR_ORIENTS = [0, 45, 90, 135];
 
 function pickRandom<T>(arr: readonly T[]): T {
@@ -245,6 +247,8 @@ export default function App() {
   const [flashText, setFlashText] = useState('4829');
   const [flashAnswer, setFlashAnswer] = useState('4829');
   const [flashInkColor, setFlashInkColor] = useState('#0f172a');
+  const [contrastVisible, setContrastVisible] = useState(true);
+  const [gaborVisible, setGaborVisible] = useState(true);
 
   const [breakRemSec, setBreakRemSec] = useState(breakCoach.workMinutes * 60);
   const [breakIsRest, setBreakIsRest] = useState(false);
@@ -345,7 +349,7 @@ export default function App() {
   // Stimulus generators
   const generateAcuityStimulus = useCallback((cfg: AcuityConfig = acuity) => {
     if (cfg.optotypeSet === 'tumbling-e' || cfg.optotypeSet === 'landolt-c') {
-      setAcuityItems([pickRandom(DIRS4)]);
+      setAcuityItems([pickRandom(cfg.directions8 ? DIRS8 : DIRS4)]);
     } else if (cfg.optotypeSet === 'numbers') {
       setAcuityItems(randomChars(NUMERIC_OPTOTYPES, Math.max(1, cfg.countPerRow)));
     } else {
@@ -356,7 +360,20 @@ export default function App() {
   const generateContrastStimulus = useCallback((cfg: ContrastConfig = contrast) => {
     const n = cfg.mode === 'triplet' ? 3 : 1;
     setContrastText(randomChars(SLOAN_LETTERS, n).join(''));
+    setContrastVisible(true);
+    if (cfg.flashMs > 0) {
+      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = window.setTimeout(() => setContrastVisible(false), cfg.flashMs);
+    }
   }, [contrast]);
+
+  const triggerGaborFlash = useCallback((cfg: GaborConfig = gabor) => {
+    setGaborVisible(true);
+    if (cfg.flashMs > 0) {
+      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = window.setTimeout(() => setGaborVisible(false), cfg.flashMs);
+    }
+  }, [gabor]);
 
   const generateSaccadeStimulus = useCallback(() => {
     setSaccadeTarget({
@@ -444,6 +461,8 @@ export default function App() {
     setColorBreakdown({ controlWrong: 0, rgWrong: 0, tritanWrong: 0 });
     setPeriphVisible(false);
     setFlashVisible(false);
+    setContrastVisible(true);
+    setGaborVisible(true);
     sessionStartRef.current = Date.now();
     if (!mode) return;
 
@@ -465,7 +484,9 @@ export default function App() {
     } else if (mode === 'peripheral') {
       delayedFlashRef.current = window.setTimeout(() => triggerPeripheralFlash(peripheral), 300);
     } else if (mode === 'gabor') {
-      setGabor((prev) => ({ ...prev, orientationDeg: pickRandom(GABOR_ORIENTS) }));
+      const next = { ...gabor, orientationDeg: pickRandom(GABOR_ORIENTS) };
+      setGabor(next);
+      triggerGaborFlash(next);
     } else if (mode === 'crowding') {
       triggerCrowdingStimulus(crowding);
     } else if (mode === 'flash-memory') {
@@ -490,6 +511,7 @@ export default function App() {
     peripheral,
     triggerCrowdingStimulus,
     triggerFlashMemory,
+    triggerGaborFlash,
     triggerPeripheralFlash,
   ]);
 
@@ -690,7 +712,7 @@ export default function App() {
             const nextLogMAR =
               idx >= 0 && idx < LOGMAR_STEPS.length - 1
                 ? LOGMAR_STEPS[idx + 1]
-                : Math.max(-0.3, Number((acuity.logMAR - 0.1).toFixed(1)));
+                : Math.max(-0.5, Number((acuity.logMAR - 0.1).toFixed(2)));
             setAcuity((prev) => ({ ...prev, logMAR: nextLogMAR }));
           }
         } else {
@@ -702,7 +724,7 @@ export default function App() {
             const nextLogMAR =
               idx > 0
                 ? LOGMAR_STEPS[idx - 1]
-                : Math.min(1.0, Number((acuity.logMAR + 0.1).toFixed(1)));
+                : Math.min(1.0, Number((acuity.logMAR + 0.1).toFixed(2)));
             setAcuity((prev) => ({ ...prev, logMAR: nextLogMAR }));
           }
         }
@@ -723,19 +745,31 @@ export default function App() {
           playSound('correct', settings.soundEnabled);
           setFeedback({ correct: true, text: `Correct! (${contrastText})`, ts: Date.now() });
           if (contrast.progression === 'adaptive') {
-            const next = clamp(Number((contrast.logCS + 0.15).toFixed(2)), 0, 2.25);
-            setContrast((prev) => ({ ...prev, logCS: next }));
+            const nextLogCS = clamp(Number((contrast.logCS + 0.15).toFixed(2)), 0, 3.0);
+            // Once past logCS 2.25, also shrink letter size gradually for extra challenge
+            const nextLetter =
+              nextLogCS >= 2.4 && contrast.letterLogMAR > 0.2
+                ? Number((contrast.letterLogMAR - 0.1).toFixed(1))
+                : contrast.letterLogMAR;
+            const nextCfg = { ...contrast, logCS: nextLogCS, letterLogMAR: nextLetter };
+            setContrast(nextCfg);
+            generateContrastStimulus(nextCfg);
+          } else {
+            generateContrastStimulus();
           }
         } else {
           setStreak(0);
           playSound('wrong', settings.soundEnabled);
           setFeedback({ correct: false, text: `Was ${contrastText}`, ts: Date.now() });
           if (contrast.progression === 'adaptive') {
-            const next = clamp(Number((contrast.logCS - 0.15).toFixed(2)), 0, 2.25);
-            setContrast((prev) => ({ ...prev, logCS: next }));
+            const nextLogCS = clamp(Number((contrast.logCS - 0.15).toFixed(2)), 0, 3.0);
+            const nextCfg = { ...contrast, logCS: nextLogCS };
+            setContrast(nextCfg);
+            generateContrastStimulus(nextCfg);
+          } else {
+            generateContrastStimulus();
           }
         }
-        generateContrastStimulus();
       } else if (activeMode === 'color-vision') {
         if (colorVisionDone) {
           showToast('All color plates finished — tap Save or Reset.');
@@ -789,19 +823,28 @@ export default function App() {
         generateSaccadeStimulus();
       } else if (activeMode === 'peripheral') {
         const ok = forceResult === 'correct' ? true : val === periphContent.toLowerCase();
+        let nextPeriph = peripheral;
         setTrialCount((c) => c + 1);
         if (ok) {
           setCorrectCount((c) => c + 1);
           setStreak((s) => s + 1);
           playSound('correct', settings.soundEnabled);
           setFeedback({ correct: true, text: `Correct! (${periphContent.toUpperCase()})`, ts: Date.now() });
+          nextPeriph = {
+            ...peripheral,
+            exposureMs: Math.max(50, peripheral.exposureMs - 25),
+            eccentricityPct: Math.min(48, peripheral.eccentricityPct + (streak > 0 && streak % 2 === 0 ? 2 : 0)),
+          };
+          setPeripheral(nextPeriph);
         } else {
           setStreak(0);
           playSound('wrong', settings.soundEnabled);
           setFeedback({ correct: false, text: `Was ${periphContent.toUpperCase()}`, ts: Date.now() });
+          nextPeriph = { ...peripheral, exposureMs: Math.min(1000, peripheral.exposureMs + 50) };
+          setPeripheral(nextPeriph);
         }
         if (delayedFlashRef.current !== null) window.clearTimeout(delayedFlashRef.current);
-        delayedFlashRef.current = window.setTimeout(() => triggerPeripheralFlash(peripheral), 380);
+        delayedFlashRef.current = window.setTimeout(() => triggerPeripheralFlash(nextPeriph), 380);
       } else if (activeMode === 'gabor') {
         const ok =
           forceResult === 'correct'
@@ -814,51 +857,84 @@ export default function App() {
           setBestGaborPct((b) => (b === null ? gabor.contrastPct : Math.min(b, gabor.contrastPct)));
           playSound('correct', settings.soundEnabled);
           setFeedback({ correct: true, text: 'Correct tilt!', ts: Date.now() });
-          setGabor((prev) => ({
-            ...prev,
-            contrastPct: Math.max(1, Number((prev.contrastPct * 0.78).toFixed(1))),
+          const next = {
+            ...gabor,
+            contrastPct: Math.max(0.1, Number((gabor.contrastPct * 0.72).toFixed(2))),
             orientationDeg: pickRandom(GABOR_ORIENTS),
-          }));
+          };
+          setGabor(next);
+          triggerGaborFlash(next);
         } else {
           setStreak(0);
           playSound('wrong', settings.soundEnabled);
           setFeedback({ correct: false, text: `Was ${gabor.orientationDeg}°`, ts: Date.now() });
-          setGabor((prev) => ({
-            ...prev,
-            contrastPct: Math.min(100, Number((prev.contrastPct * 1.32).toFixed(1))),
+          const next = {
+            ...gabor,
+            contrastPct: Math.min(100, Number((gabor.contrastPct * 1.28).toFixed(2))),
             orientationDeg: pickRandom(GABOR_ORIENTS),
-          }));
+          };
+          setGabor(next);
+          triggerGaborFlash(next);
         }
       } else if (activeMode === 'crowding') {
         const expected = (crowding.mode === 'flanked' ? crowdText[1] : crowdText).toLowerCase();
         const ok = forceResult === 'correct' ? true : val === expected;
+        let nextCrowd = crowding;
         setTrialCount((c) => c + 1);
         if (ok) {
           setCorrectCount((c) => c + 1);
           setStreak((s) => s + 1);
           playSound('correct', settings.soundEnabled);
           setFeedback({ correct: true, text: `Correct! (${expected.toUpperCase()})`, ts: Date.now() });
+          nextCrowd =
+            crowding.mode === 'flanked'
+              ? { ...crowding, flankerSpacing: Math.max(0.85, Number((crowding.flankerSpacing - 0.1).toFixed(2))) }
+              : {
+                  ...crowding,
+                  exposureMs: Math.max(50, crowding.exposureMs - 30),
+                  spanLength: streak > 0 && streak % 2 === 0 ? Math.min(12, crowding.spanLength + 1) : crowding.spanLength,
+                };
+          setCrowding(nextCrowd);
         } else {
           setStreak(0);
           playSound('wrong', settings.soundEnabled);
           setFeedback({ correct: false, text: `Was ${expected.toUpperCase()}`, ts: Date.now() });
+          nextCrowd =
+            crowding.mode === 'flanked'
+              ? { ...crowding, flankerSpacing: Math.min(3.0, Number((crowding.flankerSpacing + 0.1).toFixed(2))) }
+              : { ...crowding, exposureMs: Math.min(1500, crowding.exposureMs + 50) };
+          setCrowding(nextCrowd);
         }
-        triggerCrowdingStimulus(crowding);
+        triggerCrowdingStimulus(nextCrowd);
       } else if (activeMode === 'flash-memory') {
         const ok = forceResult === 'correct' ? true : val === flashAnswer.toLowerCase();
+        let nextFlash = flashMemory;
         setTrialCount((c) => c + 1);
         if (ok) {
           setCorrectCount((c) => c + 1);
           setStreak((s) => s + 1);
           playSound('correct', settings.soundEnabled);
           setFeedback({ correct: true, text: `Correct! (${flashAnswer})`, ts: Date.now() });
+          nextFlash = {
+            ...flashMemory,
+            exposureMs: Math.max(20, flashMemory.exposureMs - 25),
+            length:
+              (flashMemory.contentType === 'numbers' || flashMemory.contentType === 'symbols') &&
+              streak > 0 &&
+              streak % 2 === 0
+                ? Math.min(12, flashMemory.length + 1)
+                : flashMemory.length,
+          };
+          setFlashMemory(nextFlash);
         } else {
           setStreak(0);
           playSound('wrong', settings.soundEnabled);
           setFeedback({ correct: false, text: `Was ${flashAnswer}`, ts: Date.now() });
+          nextFlash = { ...flashMemory, exposureMs: Math.min(1500, flashMemory.exposureMs + 40) };
+          setFlashMemory(nextFlash);
         }
         if (delayedFlashRef.current !== null) window.clearTimeout(delayedFlashRef.current);
-        delayedFlashRef.current = window.setTimeout(() => triggerFlashMemory(flashMemory), 350);
+        delayedFlashRef.current = window.setTimeout(() => triggerFlashMemory(nextFlash), 350);
       }
     },
     [
@@ -888,6 +964,7 @@ export default function App() {
       showToast,
       triggerCrowdingStimulus,
       triggerFlashMemory,
+      triggerGaborFlash,
       triggerPeripheralFlash,
     ]
   );
@@ -910,7 +987,9 @@ export default function App() {
           ...base,
           kind:
             acuity.optotypeSet === 'tumbling-e' || acuity.optotypeSet === 'landolt-c'
-              ? 'direction4'
+              ? acuity.directions8
+                ? 'direction8'
+                : 'direction4'
               : multi
                 ? 'flash-text'
                 : acuity.optotypeSet === 'numbers'
@@ -924,10 +1003,10 @@ export default function App() {
                 : multi
                   ? `Type all ${acuityItems.length} characters`
                   : 'Identify the optotype',
-          subLabel: `${acuity.progression === 'adaptive' ? 'Adaptive staircase' : 'Manual explore'}`,
+          subLabel: `${acuity.progression === 'adaptive' ? 'Adaptive staircase' : 'Manual explore'}${acuity.directions8 ? ' · 8-way' : ''}`,
           choices: acuity.optotypeSet === 'numbers' ? [...NUMERIC_OPTOTYPES] : [...SLOAN_LETTERS],
           answerKey: acuityItems.join(' ').toUpperCase(),
-          currentMetric: `${logMARToSnellen20(acuity.logMAR)} (${acuity.logMAR.toFixed(1)})`,
+          currentMetric: `${logMARToSnellen20(acuity.logMAR)} (${acuity.logMAR.toFixed(2)})`,
         };
       }
       case 'contrast':
@@ -1054,6 +1133,7 @@ export default function App() {
     accommodative.totalReps,
     activeMode,
     activePlates,
+    acuity.directions8,
     acuity.logMAR,
     acuity.optotypeSet,
     acuity.progression,
@@ -1094,14 +1174,14 @@ export default function App() {
       case 'acuity':
         setAcuity((p) => {
           const next = { ...p, ...patch };
-          if ('optotypeSet' in patch || 'countPerRow' in patch) generateAcuityStimulus(next);
+          if ('optotypeSet' in patch || 'countPerRow' in patch || 'directions8' in patch) generateAcuityStimulus(next);
           return next;
         });
         break;
       case 'contrast':
         setContrast((p) => {
           const next = { ...p, ...patch };
-          if ('mode' in patch) generateContrastStimulus(next);
+          if ('mode' in patch || 'flashMs' in patch) generateContrastStimulus(next);
           return next;
         });
         break;
@@ -1139,7 +1219,11 @@ export default function App() {
         setPeripheral((p) => ({ ...p, ...patch }));
         break;
       case 'gabor':
-        setGabor((p) => ({ ...p, ...patch }));
+        setGabor((p) => {
+          const next = { ...p, ...patch };
+          if ('flashMs' in patch) triggerGaborFlash(next);
+          return next;
+        });
         break;
       case 'crowding':
         setCrowding((p) => {
@@ -1178,20 +1262,21 @@ export default function App() {
       else if (activeMode === 'legibility')
         setLegibility((p) => ({ ...p, polarity: p.polarity === 'normal' ? 'inverted' : 'normal' }));
     } else if (action === 'step-up') {
-      if (activeMode === 'acuity') setAcuity((p) => ({ ...p, logMAR: clamp(Number((p.logMAR + 0.1).toFixed(1)), -0.3, 1.0) }));
-      else if (activeMode === 'contrast') setContrast((p) => ({ ...p, logCS: clamp(Number((p.logCS - 0.15).toFixed(2)), 0, 2.25) }));
+      if (activeMode === 'acuity') setAcuity((p) => ({ ...p, logMAR: clamp(Number((p.logMAR + 0.1).toFixed(2)), -0.5, 1.0) }));
+      else if (activeMode === 'contrast') setContrast((p) => ({ ...p, logCS: clamp(Number((p.logCS - 0.15).toFixed(2)), 0, 3.0) }));
       else if (activeMode === 'legibility') setLegibility((p) => ({ ...p, fontSizePx: clamp(p.fontSizePx + 6, 10, 180) }));
       else if (activeMode === 'near-reading') setNearReading((p) => ({ ...p, jaegerIndex: clamp(p.jaegerIndex + 1, 0, JAEGER_LEVELS.length - 1) }));
-      else if (activeMode === 'gabor') setGabor((p) => ({ ...p, contrastPct: clamp(p.contrastPct + 10, 1, 100) }));
+      else if (activeMode === 'gabor') setGabor((p) => ({ ...p, contrastPct: clamp(p.contrastPct + 5, 0.1, 100) }));
     } else if (action === 'step-down') {
-      if (activeMode === 'acuity') setAcuity((p) => ({ ...p, logMAR: clamp(Number((p.logMAR - 0.1).toFixed(1)), -0.3, 1.0) }));
-      else if (activeMode === 'contrast') setContrast((p) => ({ ...p, logCS: clamp(Number((p.logCS + 0.15).toFixed(2)), 0, 2.25) }));
+      if (activeMode === 'acuity') setAcuity((p) => ({ ...p, logMAR: clamp(Number((p.logMAR - 0.1).toFixed(2)), -0.5, 1.0) }));
+      else if (activeMode === 'contrast') setContrast((p) => ({ ...p, logCS: clamp(Number((p.logCS + 0.15).toFixed(2)), 0, 3.0) }));
       else if (activeMode === 'legibility') setLegibility((p) => ({ ...p, fontSizePx: clamp(p.fontSizePx - 6, 10, 180) }));
       else if (activeMode === 'near-reading') setNearReading((p) => ({ ...p, jaegerIndex: clamp(p.jaegerIndex - 1, 0, JAEGER_LEVELS.length - 1) }));
-      else if (activeMode === 'gabor') setGabor((p) => ({ ...p, contrastPct: clamp(p.contrastPct - 10, 1, 100) }));
+      else if (activeMode === 'gabor') setGabor((p) => ({ ...p, contrastPct: clamp(Number((p.contrastPct * 0.7).toFixed(2)), 0.1, 100) }));
     } else if (action === 'next') {
       if (activeMode === 'acuity') generateAcuityStimulus();
       else if (activeMode === 'contrast') generateContrastStimulus();
+      else if (activeMode === 'gabor') triggerGaborFlash();
       else if (activeMode === 'color-vision') setColorVision((p) => ({ ...p, plateIndex: (p.plateIndex + 1) % activePlates.length }));
       else if (activeMode === 'saccades') generateSaccadeStimulus();
       else if (activeMode === 'peripheral') triggerPeripheralFlash();
@@ -1232,6 +1317,7 @@ export default function App() {
     startMode,
     triggerCrowdingStimulus,
     triggerFlashMemory,
+    triggerGaborFlash,
     triggerPeripheralFlash,
   ]);
 
@@ -1914,7 +2000,12 @@ export default function App() {
               <AcuityDisplayView config={acuity} calibration={calibration} currentItems={acuityItems} />
             )}
             {activeMode === 'contrast' && (
-              <ContrastDisplayView config={contrast} calibration={calibration} currentText={contrastText} />
+              <ContrastDisplayView
+                config={contrast}
+                calibration={calibration}
+                currentText={contrastText}
+                visible={contrastVisible}
+              />
             )}
             {activeMode === 'legibility' && (
               <LegibilityDisplayView config={legibility} calibration={calibration} />
@@ -1970,7 +2061,9 @@ export default function App() {
                 flashContent={periphContent}
               />
             )}
-            {activeMode === 'gabor' && <GaborDisplayView config={gabor} calibration={calibration} />}
+            {activeMode === 'gabor' && (
+              <GaborDisplayView config={gabor} calibration={calibration} visible={gaborVisible} />
+            )}
             {activeMode === 'crowding' && (
               <TrainCrowdingView
                 config={crowding}

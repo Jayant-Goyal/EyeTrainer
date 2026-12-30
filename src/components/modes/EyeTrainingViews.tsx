@@ -53,6 +53,10 @@ export const SaccadesDisplayView: React.FC<{
       } else if (config.pattern === 'circle') {
         x = 50 + Math.cos(t) * 30;
         y = 50 + Math.sin(t) * 30;
+      } else if (config.pattern === 'random') {
+        // Multi-frequency Lissajous weave for unpredictable tracking
+        x = 50 + Math.sin(t * 1.13) * 36 * Math.cos(t * 0.37);
+        y = 50 + Math.sin(t * 1.71) * 32;
       } else {
         // figure8 (Lissajous 1:2)
         x = 50 + Math.sin(t) * 38;
@@ -221,29 +225,35 @@ export const PeripheralDisplayView: React.FC<{
 export const GaborDisplayView: React.FC<{
   config: GaborConfig;
   calibration: CalibrationData;
-}> = ({ config, calibration }) => {
+  visible?: boolean;
+}> = ({ config, calibration, visible = true }) => {
   const ppd = pxPerDegree(calibration.distanceMeters, calibration.pxPerMm);
   const sizePx = Math.max(180, Math.min(380, ppd * config.sizeDeg));
   // Exact spatial cycles across patch diameter (cpd * degrees)
-  const cyclesPerPatch = Math.max(2, Math.min(24, config.spatialFreqCpd * config.sizeDeg));
+  const cyclesPerPatch = Math.max(2, Math.min(48, config.spatialFreqCpd * config.sizeDeg));
 
   return (
     <div
       className="flex flex-col items-center justify-center w-full h-full px-6 py-10 relative"
       style={{ backgroundColor: '#bcbcbc' }}
     >
-      <GaborPatchCanvas
-        sizePx={sizePx}
-        contrastPct={config.contrastPct}
-        cyclesPerPatch={cyclesPerPatch}
-        orientationDeg={config.orientationDeg}
-      />
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-3 px-4 py-1.5 rounded-full bg-slate-900/80 text-white text-xs font-mono">
-        <span>Contrast <strong>{config.contrastPct.toFixed(1)}%</strong></span>
+      {visible ? (
+        <GaborPatchCanvas
+          sizePx={sizePx}
+          contrastPct={config.contrastPct}
+          cyclesPerPatch={cyclesPerPatch}
+          orientationDeg={config.orientationDeg}
+          subBitDither={config.subBitDither}
+        />
+      ) : (
+        <div className="w-2.5 h-2.5 rounded-full bg-slate-600" />
+      )}
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-3 px-4 py-1.5 rounded-full bg-slate-900/80 text-white text-xs font-mono">
+        <span>Contrast <strong>{config.contrastPct.toFixed(2)}%</strong></span>
         <span>·</span>
         <span>{config.spatialFreqCpd.toFixed(1)} cpd</span>
-        <span>·</span>
-        <span>Identify bar tilt</span>
+        {config.subBitDither && config.contrastPct < 1.5 && <span>· Sub-bit dither</span>}
+        {config.flashMs > 0 && <span>· {config.flashMs}ms</span>}
       </div>
     </div>
   );

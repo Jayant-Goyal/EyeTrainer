@@ -41,10 +41,13 @@ export const DEFAULT_ACUITY: AcuityConfig = {
 
 export const DEFAULT_CONTRAST: ContrastConfig = {
   progression: 'adaptive',
-  logCS: 0.3,
+  logCS: 0.6,
   mode: 'single',
   fontPreset: 'optotype',
   inverted: false,
+  letterLogMAR: 0.7,
+  flashMs: 0,
+  subBitDither: true,
 };
 
 export const DEFAULT_LEGIBILITY: LegibilityConfig = {
@@ -114,10 +117,12 @@ export const DEFAULT_PERIPHERAL: PeripheralConfig = {
 
 export const DEFAULT_GABOR: GaborConfig = {
   progression: 'adaptive',
-  contrastPct: 60,
+  contrastPct: 40,
   spatialFreqCpd: 3.0,
   sizeDeg: 3.0,
   orientationDeg: 45,
+  flashMs: 0,
+  subBitDither: true,
 };
 
 export const DEFAULT_CROWDING: CrowdingConfig = {

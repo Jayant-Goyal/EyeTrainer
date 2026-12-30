@@ -122,6 +122,31 @@ export const DisplayModeControls: React.FC<Props> = ({
               </button>
             ))}
           </div>
+          <div>
+            <div className="flex justify-between mb-1">
+              <span>LogMAR Size</span>
+              <span className="font-mono font-bold">{acuity.logMAR.toFixed(2)}</span>
+            </div>
+            <input
+              type="range"
+              min={-0.5}
+              max={1.0}
+              step={0.05}
+              value={acuity.logMAR}
+              onChange={(e) => onPatch('acuity', { logMAR: Number(e.target.value) })}
+              className="opti-slider w-full"
+            />
+          </div>
+          {(acuity.optotypeSet === 'tumbling-e' || acuity.optotypeSet === 'landolt-c') && (
+            <label className="flex items-center justify-between">
+              <span>8-Way Directions (Hard)</span>
+              <input
+                type="checkbox"
+                checked={acuity.directions8}
+                onChange={(e) => onPatch('acuity', { directions8: e.target.checked })}
+              />
+            </label>
+          )}
           {(acuity.optotypeSet === 'sloan' || acuity.optotypeSet === 'crowded-sloan' || acuity.optotypeSet === 'numbers') && (
             <div>
               <div className="flex justify-between mb-1">
@@ -131,7 +156,7 @@ export const DisplayModeControls: React.FC<Props> = ({
               <input
                 type="range"
                 min={1}
-                max={4}
+                max={6}
                 value={acuity.countPerRow}
                 onChange={(e) => onPatch('acuity', { countPerRow: Number(e.target.value) })}
                 className="opti-slider w-full"
@@ -181,19 +206,57 @@ export const DisplayModeControls: React.FC<Props> = ({
           </div>
           <div>
             <div className="flex justify-between mb-1">
-              <span>logCS</span>
+              <span>logCS (max 3.00 = 0.10%)</span>
               <span className="font-mono font-bold">{contrast.logCS.toFixed(2)}</span>
             </div>
             <input
               type="range"
               min={0}
-              max={2.25}
-              step={0.15}
+              max={3.0}
+              step={0.05}
               value={contrast.logCS}
               onChange={(e) => onPatch('contrast', { logCS: Number(e.target.value) })}
               className="opti-slider w-full"
             />
           </div>
+          <div>
+            <div className="flex justify-between mb-1">
+              <span>Letter Size (LogMAR)</span>
+              <span className="font-mono">{contrast.letterLogMAR.toFixed(1)}</span>
+            </div>
+            <input
+              type="range"
+              min={0.0}
+              max={0.9}
+              step={0.1}
+              value={contrast.letterLogMAR}
+              onChange={(e) => onPatch('contrast', { letterLogMAR: Number(e.target.value) })}
+              className="opti-slider w-full"
+            />
+          </div>
+          <div>
+            <div className="flex justify-between mb-1">
+              <span>Flash Duration (0 = steady)</span>
+              <span className="font-mono">{contrast.flashMs === 0 ? 'Steady' : `${contrast.flashMs} ms`}</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={1000}
+              step={50}
+              value={contrast.flashMs}
+              onChange={(e) => onPatch('contrast', { flashMs: Number(e.target.value) })}
+              className="opti-slider w-full"
+            />
+          </div>
+          <label className="flex items-center justify-between">
+            <span>Sub-8-bit Dither (Ultra Hard)</span>
+            <input
+              type="checkbox"
+              checked={contrast.subBitDither}
+              onChange={(e) => onPatch('contrast', { subBitDither: e.target.checked })}
+            />
+          </label>
           <label className="flex items-center justify-between">
             <span>Dark Background</span>
             <input
@@ -535,16 +598,17 @@ export const DisplayModeControls: React.FC<Props> = ({
                 <option value="circle">Circle</option>
                 <option value="horizontal">Horizontal Sweep</option>
                 <option value="vertical">Vertical Sweep</option>
+                <option value="random">Unpredictable Weave</option>
               </select>
               <div>
                 <div className="flex justify-between mb-1">
                   <span>Speed</span>
-                  <span className="font-mono">{saccades.speedLevel}/10</span>
+                  <span className="font-mono">{saccades.speedLevel}/15</span>
                 </div>
                 <input
                   type="range"
                   min={1}
-                  max={10}
+                  max={15}
                   value={saccades.speedLevel}
                   onChange={(e) => onPatch('saccades', { speedLevel: Number(e.target.value) })}
                   className="opti-slider w-full"
@@ -565,10 +629,25 @@ export const DisplayModeControls: React.FC<Props> = ({
             <input
               type="range"
               min={4}
-              max={24}
+              max={50}
               step={2}
               value={accommodative.totalReps}
               onChange={(e) => onPatch('accommodative', { totalReps: Number(e.target.value) })}
+              className="opti-slider w-full"
+            />
+          </div>
+          <div>
+            <div className="flex justify-between mb-1">
+              <span>Letter Size (LogMAR)</span>
+              <span className="font-mono">{accommodative.logMAR.toFixed(1)}</span>
+            </div>
+            <input
+              type="range"
+              min={-0.2}
+              max={0.8}
+              step={0.1}
+              value={accommodative.logMAR}
+              onChange={(e) => onPatch('accommodative', { logMAR: Number(e.target.value) })}
               className="opti-slider w-full"
             />
           </div>
@@ -597,7 +676,7 @@ export const DisplayModeControls: React.FC<Props> = ({
             <input
               type="range"
               min={20}
-              max={44}
+              max={48}
               value={peripheral.eccentricityPct}
               onChange={(e) => onPatch('peripheral', { eccentricityPct: Number(e.target.value) })}
               className="opti-slider w-full"
@@ -610,9 +689,9 @@ export const DisplayModeControls: React.FC<Props> = ({
             </div>
             <input
               type="range"
-              min={150}
+              min={50}
               max={1000}
-              step={50}
+              step={25}
               value={peripheral.exposureMs}
               onChange={(e) => onPatch('peripheral', { exposureMs: Number(e.target.value) })}
               className="opti-slider w-full"
@@ -625,14 +704,14 @@ export const DisplayModeControls: React.FC<Props> = ({
         <div className="space-y-3 text-xs">
           <div>
             <div className="flex justify-between mb-1">
-              <span>Contrast</span>
-              <span className="font-mono">{gabor.contrastPct.toFixed(1)}%</span>
+              <span>Contrast (down to 0.1%)</span>
+              <span className="font-mono">{gabor.contrastPct.toFixed(2)}%</span>
             </div>
             <input
               type="range"
-              min={1}
+              min={0.1}
               max={100}
-              step={1}
+              step={0.1}
               value={gabor.contrastPct}
               onChange={(e) => onPatch('gabor', { contrastPct: Number(e.target.value) })}
               className="opti-slider w-full"
@@ -646,13 +725,36 @@ export const DisplayModeControls: React.FC<Props> = ({
             <input
               type="range"
               min={1}
-              max={8}
+              max={24}
               step={0.5}
               value={gabor.spatialFreqCpd}
               onChange={(e) => onPatch('gabor', { spatialFreqCpd: Number(e.target.value) })}
               className="opti-slider w-full"
             />
           </div>
+          <div>
+            <div className="flex justify-between mb-1">
+              <span>Flash Duration (0 = steady)</span>
+              <span className="font-mono">{gabor.flashMs === 0 ? 'Steady' : `${gabor.flashMs} ms`}</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={1000}
+              step={50}
+              value={gabor.flashMs}
+              onChange={(e) => onPatch('gabor', { flashMs: Number(e.target.value) })}
+              className="opti-slider w-full"
+            />
+          </div>
+          <label className="flex items-center justify-between">
+            <span>Sub-8-bit Dither</span>
+            <input
+              type="checkbox"
+              checked={gabor.subBitDither}
+              onChange={(e) => onPatch('gabor', { subBitDither: e.target.checked })}
+            />
+          </label>
         </div>
       )}
 
@@ -675,33 +777,50 @@ export const DisplayModeControls: React.FC<Props> = ({
             <div>
               <div className="flex justify-between mb-1">
                 <span>Flanker Spacing</span>
-                <span className="font-mono">{crowding.flankerSpacing.toFixed(1)}×</span>
+                <span className="font-mono">{crowding.flankerSpacing.toFixed(2)}×</span>
               </div>
               <input
                 type="range"
-                min={1.1}
+                min={0.85}
                 max={3.0}
-                step={0.1}
+                step={0.05}
                 value={crowding.flankerSpacing}
                 onChange={(e) => onPatch('crowding', { flankerSpacing: Number(e.target.value) })}
                 className="opti-slider w-full"
               />
             </div>
           ) : (
-            <div>
-              <div className="flex justify-between mb-1">
-                <span>Span Length</span>
-                <span className="font-mono">{crowding.spanLength} chars</span>
+            <>
+              <div>
+                <div className="flex justify-between mb-1">
+                  <span>Span Length</span>
+                  <span className="font-mono">{crowding.spanLength} chars</span>
+                </div>
+                <input
+                  type="range"
+                  min={3}
+                  max={12}
+                  value={crowding.spanLength}
+                  onChange={(e) => onPatch('crowding', { spanLength: Number(e.target.value) })}
+                  className="opti-slider w-full"
+                />
               </div>
-              <input
-                type="range"
-                min={3}
-                max={8}
-                value={crowding.spanLength}
-                onChange={(e) => onPatch('crowding', { spanLength: Number(e.target.value) })}
-                className="opti-slider w-full"
-              />
-            </div>
+              <div>
+                <div className="flex justify-between mb-1">
+                  <span>Flash Duration</span>
+                  <span className="font-mono">{crowding.exposureMs} ms</span>
+                </div>
+                <input
+                  type="range"
+                  min={50}
+                  max={1500}
+                  step={25}
+                  value={crowding.exposureMs}
+                  onChange={(e) => onPatch('crowding', { exposureMs: Number(e.target.value) })}
+                  className="opti-slider w-full"
+                />
+              </div>
+            </>
           )}
         </div>
       )}
@@ -795,14 +914,14 @@ export const DisplayModeControls: React.FC<Props> = ({
           </div>
           <div>
             <div className="flex justify-between mb-1">
-              <span>Exposure</span>
+              <span>Exposure (down to 20 ms!)</span>
               <span className="font-mono">{flashMemory.exposureMs} ms</span>
             </div>
             <input
               type="range"
-              min={50}
+              min={20}
               max={1500}
-              step={50}
+              step={10}
               value={flashMemory.exposureMs}
               onChange={(e) => onPatch('flashMemory', { exposureMs: Number(e.target.value) })}
               className="opti-slider w-full"
@@ -817,7 +936,7 @@ export const DisplayModeControls: React.FC<Props> = ({
               <input
                 type="range"
                 min={2}
-                max={8}
+                max={12}
                 value={flashMemory.length}
                 onChange={(e) => onPatch('flashMemory', { length: Number(e.target.value) })}
                 className="opti-slider w-full"
@@ -844,6 +963,20 @@ export const DisplayModeControls: React.FC<Props> = ({
             <div />
             <button onClick={() => onAnswer('down')} className="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white flex justify-center"><ArrowDown className="w-4 h-4" /></button>
             <div />
+          </div>
+        )}
+
+        {prompt.kind === 'direction8' && (
+          <div className="grid grid-cols-3 gap-1.5 text-sm font-bold">
+            <button onClick={() => onAnswer('up-left')} className="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white">↖</button>
+            <button onClick={() => onAnswer('up')} className="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white">↑</button>
+            <button onClick={() => onAnswer('up-right')} className="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white">↗</button>
+            <button onClick={() => onAnswer('left')} className="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white">←</button>
+            <button onClick={() => onAnswer('cant-see')} className="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[10px]">Skip</button>
+            <button onClick={() => onAnswer('right')} className="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white">→</button>
+            <button onClick={() => onAnswer('down-left')} className="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white">↙</button>
+            <button onClick={() => onAnswer('down')} className="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white">↓</button>
+            <button onClick={() => onAnswer('down-right')} className="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white">↘</button>
           </div>
         )}
 

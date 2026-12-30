@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 
 interface Props {
   sizePx: number;
-  contrastPct: number; // 0..100
+  contrastPct: number; // 0.1..100
   cyclesPerPatch: number;
   /**
    * 0 = vertical bars (│)
@@ -11,12 +11,13 @@ interface Props {
    * 135 = tilted left / backslash (╲) in screen coordinates (y down)
    */
   orientationDeg: number;
+  subBitDither?: boolean;
 }
 
-function linearToSrgbByte(lin: number): number {
+function linearToSrgbFloat(lin: number): number {
   const c = Math.max(0, Math.min(1, lin));
   const s = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
-  return Math.round(Math.max(0, Math.min(255, s * 255)));
+  return Math.max(0, Math.min(255, s * 255));
 }
 
 export const GaborPatchCanvas: React.FC<Props> = ({
@@ -24,6 +25,7 @@ export const GaborPatchCanvas: React.FC<Props> = ({
   contrastPct,
   cyclesPerPatch,
   orientationDeg,
+  subBitDither = true,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -49,8 +51,9 @@ export const GaborPatchCanvas: React.FC<Props> = ({
     const freq = (cyclesPerPatch * Math.PI * 2) / dim;
     // Gamma-linearized luminance around mean L = 0.50 (sRGB ≈ 188) for symmetric bright/dark lobes
     const meanLin = 0.5;
-    const michelson = Math.max(0.005, Math.min(1, contrastPct / 100));
+    const michelson = Math.max(0.0005, Math.min(1, contrastPct / 100));
     const ampLin = meanLin * michelson;
+    const seed = (Math.round(orientationDeg) * 7919 + Math.round(contrastPct * 100)) >>> 0;
 
     for (let y = 0; y < dim; y++) {
       const dy = y - half;
@@ -59,7 +62,19 @@ export const GaborPatchCanvas: React.FC<Props> = ({
         const xTheta = dx * cosT + dy * sinT;
         const gaussian = Math.exp(-(dx * dx + dy * dy) / twoSigmaSq);
         const grating = Math.sin(xTheta * freq);
-        const val = linearToSrgbByte(meanLin + ampLin * gaussian * grating);
+        const fByte = linearToSrgbFloat(meanLin + ampLin * gaussian * grating);
+        let val: number;
+        if (subBitDither) {
+          // Fine 1x1 stochastic dithering allows smooth sub-0.5% contrast gratings on 8-bit displays
+          const lo = Math.floor(fByte);
+          const frac = fByte - lo;
+          let r = seed ^ Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263);
+          r = Math.imul(r ^ (r >>> 13), 1274126177);
+          const u = ((r ^ (r >>> 16)) >>> 0) / 4294967296;
+          val = u < frac ? Math.min(255, lo + 1) : lo;
+        } else {
+          val = Math.round(fByte);
+        }
         const idx = (y * dim + x) * 4;
         data[idx] = val;
         data[idx + 1] = val;
@@ -68,7 +83,7 @@ export const GaborPatchCanvas: React.FC<Props> = ({
       }
     }
     ctx.putImageData(img, 0, 0);
-  }, [sizePx, contrastPct, cyclesPerPatch, orientationDeg]);
+  }, [sizePx, contrastPct, cyclesPerPatch, orientationDeg, subBitDither]);
 
   // Background matches gamma-linearized L = 0.50 -> sRGB #bcbcbc
   return (

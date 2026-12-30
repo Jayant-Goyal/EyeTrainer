@@ -56,7 +56,7 @@ export const IshiharaPlateCanvas: React.FC<Props> = ({ plate, sizePx = 380 }) =>
     mctx.fillStyle = '#ffffff';
     mctx.textAlign = 'center';
     mctx.textBaseline = 'middle';
-    const fontScale = plate.number.length >= 2 ? 0.52 : 0.62;
+    const fontScale = plate.number.length >= 3 ? 0.36 : plate.number.length === 2 ? 0.52 : 0.62;
     mctx.font = `800 ${Math.round(dim * fontScale)}px "Inter", "Arial Rounded MT Bold", sans-serif`;
     mctx.fillText(plate.number, dim / 2, dim / 2 + dim * 0.02);
 

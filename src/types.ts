@@ -79,10 +79,13 @@ export interface AcuityConfig {
 
 export interface ContrastConfig {
   progression: ProgressionMode;
-  logCS: number; // 0.00 (100%) to 2.25 (~0.56%)
+  logCS: number; // 0.00 (100%) to 3.00 (0.10% sub-bit)
   mode: 'single' | 'triplet';
   fontPreset: FontPresetId;
   inverted: boolean;
+  letterLogMAR: number; // 0.8 (large) down to 0.0 (20/20 tiny)
+  flashMs: number; // 0 = steady, 100-1500 = brief flash
+  subBitDither: boolean;
 }
 
 export interface ColorVisionConfig {
@@ -135,10 +138,12 @@ export interface PeripheralConfig {
 
 export interface GaborConfig {
   progression: ProgressionMode;
-  contrastPct: number; // 1 - 100
-  spatialFreqCpd: number; // cycles per degree
+  contrastPct: number; // 0.1 - 100
+  spatialFreqCpd: number; // cycles per degree (up to 24)
   sizeDeg: number;
   orientationDeg: number; // 0, 45, 90, 135
+  flashMs: number; // 0 = steady, 100-1000 = brief flash
+  subBitDither: boolean;
 }
 
 export interface CrowdingConfig {

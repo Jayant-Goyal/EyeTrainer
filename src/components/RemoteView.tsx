@@ -446,7 +446,17 @@ export const RemoteView: React.FC<Props> = ({
                 Swipe anywhere or tap direction
               </div>
               <div className="grid grid-cols-3 gap-3 w-full max-w-[260px]">
-                <div />
+                {prompt.kind === 'direction8' ? (
+                  <button
+                    onClick={() => sendAnswer('up-left')}
+                    className="h-20 rounded-2xl bg-slate-800 active:bg-emerald-600 border border-slate-700 text-2xl font-bold"
+                    aria-label="Up-Left"
+                  >
+                    ↖
+                  </button>
+                ) : (
+                  <div />
+                )}
                 <button
                   onClick={() => sendAnswer('up')}
                   className="h-20 rounded-2xl bg-slate-800 active:bg-emerald-600 border border-slate-700 flex items-center justify-center shadow-inner"
@@ -454,7 +464,17 @@ export const RemoteView: React.FC<Props> = ({
                 >
                   <ArrowUp className="w-8 h-8" />
                 </button>
-                <div />
+                {prompt.kind === 'direction8' ? (
+                  <button
+                    onClick={() => sendAnswer('up-right')}
+                    className="h-20 rounded-2xl bg-slate-800 active:bg-emerald-600 border border-slate-700 text-2xl font-bold"
+                    aria-label="Up-Right"
+                  >
+                    ↗
+                  </button>
+                ) : (
+                  <div />
+                )}
                 <button
                   onClick={() => sendAnswer('left')}
                   className="h-20 rounded-2xl bg-slate-800 active:bg-emerald-600 border border-slate-700 flex items-center justify-center shadow-inner"
@@ -475,7 +495,17 @@ export const RemoteView: React.FC<Props> = ({
                 >
                   <ArrowRight className="w-8 h-8" />
                 </button>
-                <div />
+                {prompt.kind === 'direction8' ? (
+                  <button
+                    onClick={() => sendAnswer('down-left')}
+                    className="h-20 rounded-2xl bg-slate-800 active:bg-emerald-600 border border-slate-700 text-2xl font-bold"
+                    aria-label="Down-Left"
+                  >
+                    ↙
+                  </button>
+                ) : (
+                  <div />
+                )}
                 <button
                   onClick={() => sendAnswer('down')}
                   className="h-20 rounded-2xl bg-slate-800 active:bg-emerald-600 border border-slate-700 flex items-center justify-center shadow-inner"
@@ -483,7 +513,17 @@ export const RemoteView: React.FC<Props> = ({
                 >
                   <ArrowDown className="w-8 h-8" />
                 </button>
-                <div />
+                {prompt.kind === 'direction8' ? (
+                  <button
+                    onClick={() => sendAnswer('down-right')}
+                    className="h-20 rounded-2xl bg-slate-800 active:bg-emerald-600 border border-slate-700 text-2xl font-bold"
+                    aria-label="Down-Right"
+                  >
+                    ↘
+                  </button>
+                ) : (
+                  <div />
+                )}
               </div>
             </div>
           </div>

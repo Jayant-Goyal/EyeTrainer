@@ -187,9 +187,9 @@ export function sanitizeConfigPatch(
     case 'acuity': {
       if (typeof raw.optotypeSet === 'string' && OPTOTYPE_SETS.has(raw.optotypeSet)) safe.optotypeSet = raw.optotypeSet;
       if (typeof raw.progression === 'string' && PROGRESSIONS.has(raw.progression)) safe.progression = raw.progression;
-      const lm = asFiniteNum(raw.logMAR, -0.3, 1.0);
-      if (lm !== undefined) safe.logMAR = Number(lm.toFixed(1));
-      const cpr = asFiniteNum(raw.countPerRow, 1, 5);
+      const lm = asFiniteNum(raw.logMAR, -0.5, 1.0);
+      if (lm !== undefined) safe.logMAR = Number(lm.toFixed(2));
+      const cpr = asFiniteNum(raw.countPerRow, 1, 6);
       if (cpr !== undefined) safe.countPerRow = Math.round(cpr);
       const cb = asBool(raw.showCrowdingBars);
       if (cb !== undefined) safe.showCrowdingBars = cb;
@@ -199,12 +199,18 @@ export function sanitizeConfigPatch(
     }
     case 'contrast': {
       if (typeof raw.progression === 'string' && PROGRESSIONS.has(raw.progression)) safe.progression = raw.progression;
-      const lcs = asFiniteNum(raw.logCS, 0, 2.25);
+      const lcs = asFiniteNum(raw.logCS, 0, 3.0);
       if (lcs !== undefined) safe.logCS = Number(lcs.toFixed(2));
       if (typeof raw.mode === 'string' && CONTRAST_MODES.has(raw.mode)) safe.mode = raw.mode;
       if (typeof raw.fontPreset === 'string' && FONT_IDS.has(raw.fontPreset)) safe.fontPreset = raw.fontPreset;
       const inv = asBool(raw.inverted);
       if (inv !== undefined) safe.inverted = inv;
+      const llm = asFiniteNum(raw.letterLogMAR, 0.0, 0.9);
+      if (llm !== undefined) safe.letterLogMAR = Number(llm.toFixed(1));
+      const fms = asFiniteNum(raw.flashMs, 0, 2000);
+      if (fms !== undefined) safe.flashMs = Math.round(fms);
+      const sbd = asBool(raw.subBitDither);
+      if (sbd !== undefined) safe.subBitDither = sbd;
       break;
     }
     case 'legibility': {
@@ -250,7 +256,7 @@ export function sanitizeConfigPatch(
       break;
     }
     case 'nearReading': {
-      const ji = asFiniteNum(raw.jaegerIndex, 0, 9);
+      const ji = asFiniteNum(raw.jaegerIndex, 0, 11);
       if (ji !== undefined) safe.jaegerIndex = Math.round(ji);
       if (typeof raw.script === 'string' && SCRIPT_IDS.has(raw.script)) safe.script = raw.script;
       if (typeof raw.fontPreset === 'string' && FONT_IDS.has(raw.fontPreset)) safe.fontPreset = raw.fontPreset;
@@ -276,9 +282,9 @@ export function sanitizeConfigPatch(
     case 'saccades': {
       if (typeof raw.subMode === 'string' && SACCADE_SUBMODES.has(raw.subMode)) safe.subMode = raw.subMode;
       if (typeof raw.pattern === 'string' && SACCADE_PATTERNS.has(raw.pattern)) safe.pattern = raw.pattern;
-      const spd = asFiniteNum(raw.speedLevel, 1, 10);
+      const spd = asFiniteNum(raw.speedLevel, 1, 15);
       if (spd !== undefined) safe.speedLevel = Math.round(spd);
-      const fd = asFiniteNum(raw.flashDurationMs, 200, 5000);
+      const fd = asFiniteNum(raw.flashDurationMs, 150, 5000);
       if (fd !== undefined) safe.flashDurationMs = Math.round(fd);
       const sdc = asBool(raw.showDirectionCheck);
       if (sdc !== undefined) safe.showDirectionCheck = sdc;
@@ -287,43 +293,47 @@ export function sanitizeConfigPatch(
     case 'accommodative': {
       const hs = asFiniteNum(raw.holdSeconds, 1, 15);
       if (hs !== undefined) safe.holdSeconds = Math.round(hs);
-      const tr = asFiniteNum(raw.totalReps, 2, 40);
+      const tr = asFiniteNum(raw.totalReps, 2, 50);
       if (tr !== undefined) safe.totalReps = Math.round(tr);
-      const lm = asFiniteNum(raw.logMAR, -0.1, 1.0);
+      const lm = asFiniteNum(raw.logMAR, -0.2, 1.0);
       if (lm !== undefined) safe.logMAR = Number(lm.toFixed(1));
       break;
     }
     case 'peripheral': {
-      const ecc = asFiniteNum(raw.eccentricityPct, 15, 45);
+      const ecc = asFiniteNum(raw.eccentricityPct, 15, 48);
       if (ecc !== undefined) safe.eccentricityPct = Math.round(ecc);
-      const exp = asFiniteNum(raw.exposureMs, 100, 2000);
+      const exp = asFiniteNum(raw.exposureMs, 50, 2000);
       if (exp !== undefined) safe.exposureMs = Math.round(exp);
-      const tt = asFiniteNum(raw.totalTrials, 4, 50);
+      const tt = asFiniteNum(raw.totalTrials, 4, 60);
       if (tt !== undefined) safe.totalTrials = Math.round(tt);
       if (typeof raw.symbolType === 'string' && PERIPH_SYMBOLS.has(raw.symbolType)) safe.symbolType = raw.symbolType;
       break;
     }
     case 'gabor': {
       if (typeof raw.progression === 'string' && PROGRESSIONS.has(raw.progression)) safe.progression = raw.progression;
-      const cp = asFiniteNum(raw.contrastPct, 1, 100);
-      if (cp !== undefined) safe.contrastPct = cp;
-      const sf = asFiniteNum(raw.spatialFreqCpd, 0.5, 12);
+      const cp = asFiniteNum(raw.contrastPct, 0.1, 100);
+      if (cp !== undefined) safe.contrastPct = Number(cp.toFixed(2));
+      const sf = asFiniteNum(raw.spatialFreqCpd, 0.5, 24);
       if (sf !== undefined) safe.spatialFreqCpd = sf;
       const sz = asFiniteNum(raw.sizeDeg, 1, 8);
       if (sz !== undefined) safe.sizeDeg = sz;
       const orient = asFiniteNum(raw.orientationDeg, 0, 180);
       if (orient !== undefined && [0, 45, 90, 135].includes(orient)) safe.orientationDeg = orient;
+      const fms = asFiniteNum(raw.flashMs, 0, 2000);
+      if (fms !== undefined) safe.flashMs = Math.round(fms);
+      const sbd = asBool(raw.subBitDither);
+      if (sbd !== undefined) safe.subBitDither = sbd;
       break;
     }
     case 'crowding': {
       if (typeof raw.mode === 'string' && CROWD_MODES.has(raw.mode)) safe.mode = raw.mode;
-      const lm = asFiniteNum(raw.logMAR, -0.1, 1.0);
+      const lm = asFiniteNum(raw.logMAR, -0.3, 1.0);
       if (lm !== undefined) safe.logMAR = Number(lm.toFixed(1));
-      const fs = asFiniteNum(raw.flankerSpacing, 1.0, 4.0);
+      const fs = asFiniteNum(raw.flankerSpacing, 0.85, 4.0);
       if (fs !== undefined) safe.flankerSpacing = fs;
-      const sl = asFiniteNum(raw.spanLength, 3, 9);
+      const sl = asFiniteNum(raw.spanLength, 3, 12);
       if (sl !== undefined) safe.spanLength = Math.round(sl);
-      const exp = asFiniteNum(raw.exposureMs, 100, 2500);
+      const exp = asFiniteNum(raw.exposureMs, 50, 2500);
       if (exp !== undefined) safe.exposureMs = Math.round(exp);
       break;
     }
@@ -339,9 +349,9 @@ export function sanitizeConfigPatch(
     }
     case 'flashMemory': {
       if (typeof raw.contentType === 'string' && FLASH_TYPES.has(raw.contentType)) safe.contentType = raw.contentType;
-      const exp = asFiniteNum(raw.exposureMs, 50, 2000);
+      const exp = asFiniteNum(raw.exposureMs, 20, 2000);
       if (exp !== undefined) safe.exposureMs = Math.round(exp);
-      const len = asFiniteNum(raw.length, 2, 9);
+      const len = asFiniteNum(raw.length, 2, 12);
       if (len !== undefined) safe.length = Math.round(len);
       if (typeof raw.fontPreset === 'string' && FONT_IDS.has(raw.fontPreset)) safe.fontPreset = raw.fontPreset;
       break;

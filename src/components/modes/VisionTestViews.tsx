@@ -23,6 +23,7 @@ import {
 import { FONT_PRESETS, ISHIHARA_PLATES, JAEGER_LEVELS, SCRIPT_SAMPLES } from '../../lib/catalog';
 import { useWindowSize } from '../../lib/useWindowSize';
 import { LandoltCSvg, LetterOptotype, TumblingESvg } from '../optotypes/OptotypeGlyph';
+import { DitheredContrastCanvas } from '../optotypes/DitheredContrastCanvas';
 import { IshiharaPlateCanvas } from '../optotypes/IshiharaPlateCanvas';
 import { AstigmatismClockDial, DuochromeChart } from '../optotypes/AstigmatismVisual';
 
@@ -96,27 +97,29 @@ export const ContrastDisplayView: React.FC<{
   config: ContrastConfig;
   calibration: CalibrationData;
   currentText: string;
-}> = ({ config, calibration, currentText }) => {
-  const { fg, bg, contrastPct, atBitLimit, deltaSteps } = contrastColorPair(config.logCS, config.inverted);
+  visible?: boolean;
+}> = ({ config, calibration, currentText, visible = true }) => {
+  const pair = contrastColorPair(config.logCS, config.inverted);
   const preset = FONT_PRESETS.find((f) => f.id === config.fontPreset) ?? FONT_PRESETS[0];
-  const basePx = optotypeHeightPx(0.7, Math.min(2, calibration.distanceMeters), calibration.pxPerMm);
-  const sizePx = Math.max(44, Math.min(130, basePx));
+  const basePx = optotypeHeightPx(config.letterLogMAR, Math.min(2.5, calibration.distanceMeters), calibration.pxPerMm) / 0.72;
+  const sizePx = Math.max(14, Math.min(150, basePx));
 
   return (
     <div
       className="flex flex-col items-center justify-center w-full h-full px-6 py-10 pb-16 relative transition-colors duration-200"
-      style={{ backgroundColor: bg }}
+      style={{ backgroundColor: pair.bg }}
     >
-      <div
-        className={`${preset.className} select-none tracking-[0.22em] font-bold flex items-center justify-center text-center`}
-        style={{
-          color: fg,
-          fontSize: `${sizePx}px`,
-          lineHeight: 1.1,
-        }}
-      >
-        {currentText}
-      </div>
+      {visible ? (
+        <DitheredContrastCanvas
+          text={currentText}
+          fontSizePx={sizePx}
+          cssFamily={preset.cssFamily}
+          pair={pair}
+          subBitDither={config.subBitDither}
+        />
+      ) : (
+        <div className="w-2.5 h-2.5 rounded-full opacity-35" style={{ backgroundColor: config.inverted ? '#ffffff' : '#000000' }} />
+      )}
 
       <div
         className={`absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-3 px-4 py-1.5 rounded-full text-xs font-mono border max-w-[95%] ${
@@ -127,11 +130,16 @@ export const ContrastDisplayView: React.FC<{
       >
         <span>logCS <strong>{config.logCS.toFixed(2)}</strong></span>
         <span>·</span>
-        <span>Actual {config.inverted ? 'Michelson' : 'Weber'} <strong>{contrastPct.toFixed(2)}%</strong></span>
+        <span>Weber <strong>{pair.contrastPct.toFixed(2)}%</strong></span>
         <span>·</span>
-        <span>{deltaSteps}/255 step{atBitLimit ? ' (8-bit floor)' : ''}</span>
+        <span>
+          {pair.isSubBit && config.subBitDither
+            ? `Sub-bit dither (${Math.round((1 - pair.ditherProbLo) * 100)}% of 1/255)`
+            : `${pair.deltaSteps}/255 step${pair.atBitLimit ? ' (1-step floor)' : ''}`}
+        </span>
         <span>·</span>
-        <span>{config.mode === 'triplet' ? 'Triplet' : 'Single'}</span>
+        <span>LogMAR {config.letterLogMAR.toFixed(1)}</span>
+        {config.flashMs > 0 && <span>· {config.flashMs}ms</span>}
       </div>
     </div>
   );
