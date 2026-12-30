@@ -512,7 +512,7 @@ export default function App() {
     flashTimerRef.current = window.setTimeout(() => setFlashVisible(false), cfg.exposureMs);
   }, [flashMemory]);
 
-  const startMode = useCallback((mode: ModeId | null) => {
+  const startMode = useCallback((mode: ModeId | null, isEyeSwitch = false) => {
     clearPendingFlashes();
     setActiveMode(mode);
     setTrialCount(0);
@@ -537,19 +537,40 @@ export default function App() {
     if (!mode) return;
 
     if (mode === 'acuity') {
-      if (acuity.optotypeSet === 'etdrs') {
+      const nextAcuity =
+        acuity.progression === 'adaptive' ? { ...acuity, logMAR: DEFAULT_ACUITY.logMAR } : acuity;
+      setAcuity(nextAcuity);
+      if (nextAcuity.optotypeSet === 'etdrs') {
         etdrsSeedRef.current += 1;
         setEtdrsRows(generateEtdrsChart(etdrsSeedRef.current));
         setEtdrsCorrect(new Set());
       } else {
-        generateAcuityStimulus(acuity);
+        generateAcuityStimulus(nextAcuity);
       }
     } else if (mode === 'vernier') {
+      const nextVernier =
+        vernier.progression === 'adaptive'
+          ? { ...vernier, offsetArcmin: DEFAULT_VERNIER.offsetArcmin }
+          : vernier;
+      setVernier(nextVernier);
       setVernierSign(Math.random() < 0.5 ? -1 : 1);
     } else if (mode === 'contrast') {
-      generateContrastStimulus(contrast);
+      const nextContrast =
+        contrast.progression === 'adaptive'
+          ? { ...contrast, logCS: DEFAULT_CONTRAST.logCS, letterLogMAR: DEFAULT_CONTRAST.letterLogMAR }
+          : contrast;
+      setContrast(nextContrast);
+      generateContrastStimulus(nextContrast);
     } else if (mode === 'color-vision') {
-      setColorVision((prev) => ({ ...prev, plateIndex: 0 }));
+      setColorVision((prev) => ({
+        ...prev,
+        plateIndex: 0,
+        seedOffset: isEyeSwitch ? prev.seedOffset + 1 : prev.seedOffset,
+      }));
+    } else if (mode === 'astigmatism') {
+      setAstigmatism((prev) => ({ ...prev, highlightedHour: null }));
+    } else if (mode === 'amsler') {
+      setAmsler((prev) => ({ ...prev, markedCells: [], notes: '' }));
     } else if (mode === 'saccades') {
       generateSaccadeStimulus();
     } else if (mode === 'accommodative') {
@@ -560,15 +581,39 @@ export default function App() {
       setAccommNearChar(pickRandom(SLOAN_LETTERS));
       accommSwitchTsRef.current = 0; // exclude initial idle before first switch
     } else if (mode === 'peripheral') {
-      delayedFlashRef.current = window.setTimeout(() => triggerPeripheralFlash(peripheral), 300);
+      const nextPeriph = {
+        ...peripheral,
+        eccentricityPct: DEFAULT_PERIPHERAL.eccentricityPct,
+        exposureMs: DEFAULT_PERIPHERAL.exposureMs,
+      };
+      setPeripheral(nextPeriph);
+      delayedFlashRef.current = window.setTimeout(() => triggerPeripheralFlash(nextPeriph), 300);
     } else if (mode === 'gabor') {
-      const next = { ...gabor, orientationDeg: pickRandom(GABOR_ORIENTS) };
+      const next =
+        gabor.subMode === 'csf'
+          ? { ...gabor, spatialFreqCpd: CSF_FREQUENCIES_CPD[0], contrastPct: 35, orientationDeg: pickRandom(GABOR_ORIENTS) }
+          : gabor.progression === 'adaptive'
+            ? { ...gabor, contrastPct: DEFAULT_GABOR.contrastPct, orientationDeg: pickRandom(GABOR_ORIENTS) }
+            : { ...gabor, orientationDeg: pickRandom(GABOR_ORIENTS) };
       setGabor(next);
       triggerGaborFlash(next);
     } else if (mode === 'crowding') {
-      triggerCrowdingStimulus(crowding);
+      const nextCrowd = {
+        ...crowding,
+        flankerSpacing: DEFAULT_CROWDING.flankerSpacing,
+        spanLength: DEFAULT_CROWDING.spanLength,
+        exposureMs: DEFAULT_CROWDING.exposureMs,
+      };
+      setCrowding(nextCrowd);
+      triggerCrowdingStimulus(nextCrowd);
     } else if (mode === 'flash-memory') {
-      delayedFlashRef.current = window.setTimeout(() => triggerFlashMemory(flashMemory), 250);
+      const nextFlash = {
+        ...flashMemory,
+        exposureMs: DEFAULT_FLASH_MEMORY.exposureMs,
+        length: DEFAULT_FLASH_MEMORY.length,
+      };
+      setFlashMemory(nextFlash);
+      delayedFlashRef.current = window.setTimeout(() => triggerFlashMemory(nextFlash), 250);
     } else if (mode === 'break-coach') {
       setBreakIsRest(false);
       setBreakRemSec(
@@ -583,6 +628,7 @@ export default function App() {
     contrast,
     crowding,
     flashMemory,
+    gabor,
     generateAcuityStimulus,
     generateContrastStimulus,
     generateSaccadeStimulus,
@@ -591,7 +637,21 @@ export default function App() {
     triggerFlashMemory,
     triggerGaborFlash,
     triggerPeripheralFlash,
+    vernier,
   ]);
+
+  const switchEye = useCallback(
+    (eye: EyeSide) => {
+      if (eye === settings.activeEye) return;
+      setSettings((s) => ({ ...s, activeEye: eye }));
+      if (activeMode && activeMode !== 'legibility' && activeMode !== 'break-coach') {
+        startMode(activeMode, true);
+        const eyeLabel = eye === 'OD' ? 'OD (Right)' : eye === 'OS' ? 'OS (Left)' : 'OU (Both)';
+        showToast(`Switched to ${eyeLabel} — test reset`);
+      }
+    },
+    [activeMode, settings.activeEye, showToast, startMode]
+  );
 
   // Pure break coach countdown tick (zero side effects inside state updater)
   useEffect(() => {
@@ -860,7 +920,7 @@ export default function App() {
           setShowDistanceTarget(true);
         } else {
           setShowDistanceTarget(false);
-          startMode(nxt.mode);
+          startMode(nxt.mode, true);
         }
       }
     }
@@ -1901,7 +1961,7 @@ export default function App() {
     }
     // Display host handles incoming validated remote commands
     if (msg.type === 'SET_MODE') startMode(msg.mode);
-    else if (msg.type === 'SET_EYE') setSettings((s) => ({ ...s, activeEye: msg.eye }));
+    else if (msg.type === 'SET_EYE') switchEye(msg.eye);
     else if (msg.type === 'ANSWER') handleAnswer(msg.value);
     else if (msg.type === 'EXAMINER_MARK') handleAnswer('', msg.result);
     else if (msg.type === 'CONTROL') handleControl(msg.action);
@@ -2523,7 +2583,7 @@ export default function App() {
             {(['OD', 'OS', 'OU'] as EyeSide[]).map((eye) => (
               <button
                 key={eye}
-                onClick={() => setSettings((s) => ({ ...s, activeEye: eye }))}
+                onClick={() => switchEye(eye)}
                 className={`px-1.5 sm:px-2 py-1 ${
                   settings.activeEye === eye ? 'bg-black text-white dark:bg-white dark:text-black' : 'text-neutral-500'
                 }`}
@@ -2644,7 +2704,7 @@ export default function App() {
                     setCheckupIdx(nextIdx);
                     setSettings((s) => ({ ...s, activeEye: nxt.eye }));
                     if (nxt.mode === 'distance-target') setShowDistanceTarget(true);
-                    else startMode(nxt.mode);
+                    else startMode(nxt.mode, true);
                   }
                 }}
                 className="px-3 py-1 bg-white text-black dark:bg-black dark:text-white text-[10px] font-bold uppercase"
