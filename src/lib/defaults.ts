@@ -11,7 +11,9 @@ import type {
   FlashMemoryConfig,
   GaborConfig,
   LegibilityConfig,
+  MotionRdkConfig,
   NearReadingConfig,
+  PerimetryConfig,
   PeripheralConfig,
   SaccadesConfig,
   VernierConfig,
@@ -26,6 +28,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   wakeLockEnabled: true,
   examinerMode: false,
   activeEye: 'OU',
+  activeLens: 'uncorrected',
+  activeTags: [],
+  resumeLastLevel: false,
   activeProfileId: 'default',
   displayMode: 'paired',
   showDisclaimerBanner: true,
@@ -38,6 +43,7 @@ export const DEFAULT_ACUITY: AcuityConfig = {
   countPerRow: 1,
   showCrowdingBars: false,
   directions8: false,
+  motionSpeedDegSec: 0,
 };
 
 export const DEFAULT_CONTRAST: ContrastConfig = {
@@ -80,6 +86,7 @@ export const DEFAULT_ASTIGMATISM: AstigmatismConfig = {
   subMode: 'clock',
   clockStepDeg: 15,
   highlightedHour: null,
+  fanAxisDeg: 90,
   duoLogMAR: 0.3,
 };
 
@@ -136,6 +143,20 @@ export const DEFAULT_VERNIER: VernierConfig = {
   offsetArcmin: 4.0,
   barOrientation: 'vertical',
   gapArcmin: 2.0,
+};
+
+export const DEFAULT_PERIMETRY: PerimetryConfig = {
+  gridSize: 16,
+  spotContrastPct: 45,
+  exposureMs: 280,
+};
+
+export const DEFAULT_MOTION_RDK: MotionRdkConfig = {
+  progression: 'adaptive',
+  coherencePct: 60,
+  speedDegSec: 5,
+  dotCount: 220,
+  exposureMs: 0,
 };
 
 export const DEFAULT_CROWDING: CrowdingConfig = {

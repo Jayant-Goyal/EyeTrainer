@@ -13,8 +13,10 @@ import {
   GaborConfig,
   LegibilityConfig,
   ModeId,
+  MotionRdkConfig,
   NearReadingConfig,
   OptotypeSet,
+  PerimetryConfig,
   PeripheralConfig,
   PromptDescriptor,
   SaccadesConfig,
@@ -43,6 +45,10 @@ interface Props {
   breakCoach: BreakCoachConfig;
   flashMemory: FlashMemoryConfig;
   vernier: VernierConfig;
+  perimetry: PerimetryConfig;
+  motionRdk: MotionRdkConfig;
+  resumeLastLevel: boolean;
+  onToggleResumeLastLevel: () => void;
   onPatch: (section: string, patch: Record<string, unknown>) => void;
   onAnswer: (val: string) => void;
   onReset: () => void;
@@ -78,6 +84,10 @@ export const DisplayModeControls: React.FC<Props> = ({
   breakCoach,
   flashMemory,
   vernier,
+  perimetry,
+  motionRdk,
+  resumeLastLevel,
+  onToggleResumeLastLevel,
   onPatch,
   onAnswer,
   onReset,
@@ -179,6 +189,21 @@ export const DisplayModeControls: React.FC<Props> = ({
             <span>Crowding Bars</span>
             <input type="checkbox" checked={acuity.showCrowdingBars} onChange={(e) => onPatch('acuity', { showCrowdingBars: e.target.checked })} />
           </label>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">DYNAMIC MOTION (DVA)</span>
+              <span className="font-bold">{(acuity.motionSpeedDegSec ?? 0) === 0 ? 'STATIC' : `${acuity.motionSpeedDegSec} °/S`}</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={24}
+              step={2}
+              value={acuity.motionSpeedDegSec ?? 0}
+              onChange={(e) => onPatch('acuity', { motionSpeedDegSec: Number(e.target.value) })}
+              className="opti-slider w-full"
+            />
+          </div>
             </>
           )}
         </div>
@@ -337,8 +362,8 @@ export const DisplayModeControls: React.FC<Props> = ({
 
       {mode === 'astigmatism' && (
         <div className="space-y-2 text-xs">
-          <div className="grid grid-cols-2 gap-1.5">
-            {(['clock', 'duochrome'] as const).map((s) => (
+          <div className="grid grid-cols-3 gap-1">
+            {(['clock', 'fan', 'duochrome'] as const).map((s) => (
               <button key={s} onClick={() => onPatch('astigmatism', { subMode: s })} className={btnToggle(astigmatism.subMode === s)}>{s}</button>
             ))}
           </div>
@@ -346,6 +371,18 @@ export const DisplayModeControls: React.FC<Props> = ({
             <button onClick={() => onPatch('astigmatism', { highlightedHour: null })} className="w-full py-2 border border-neutral-400 dark:border-neutral-700 text-[11px] uppercase">
               Clear Hour
             </button>
+          ) : astigmatism.subMode === 'fan' ? (
+            <div className="space-y-2">
+              <div className="flex justify-between text-[10px]">
+                <span className="text-neutral-500">5° FINE AXIS</span>
+                <span className="font-bold">{astigmatism.fanAxisDeg}°</span>
+              </div>
+              <input type="range" min={0} max={180} step={5} value={astigmatism.fanAxisDeg} onChange={(e) => onPatch('astigmatism', { fanAxisDeg: Number(e.target.value) })} className="opti-slider w-full" />
+              <div className="grid grid-cols-2 gap-1">
+                <button onClick={() => onPatch('astigmatism', { fanAxisDeg: Math.max(0, astigmatism.fanAxisDeg - 5) })} className="py-1.5 border border-black dark:border-white text-[10px] font-bold">−5°</button>
+                <button onClick={() => onPatch('astigmatism', { fanAxisDeg: Math.min(180, astigmatism.fanAxisDeg + 5) })} className="py-1.5 border border-black dark:border-white text-[10px] font-bold">+5°</button>
+              </div>
+            </div>
           ) : (
             <div>
               <div className="flex justify-between text-[10px] mb-1">
@@ -644,6 +681,68 @@ export const DisplayModeControls: React.FC<Props> = ({
         </div>
       )}
 
+      {mode === 'perimetry' && (
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-2 gap-1.5">
+            {([16, 24] as const).map((g) => (
+              <button key={g} onClick={() => onPatch('perimetry', { gridSize: g })} className={btnToggle(perimetry.gridSize === g)}>{g} Points</button>
+            ))}
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">SPOT BRIGHTNESS</span>
+              <span>{perimetry.spotContrastPct}%</span>
+            </div>
+            <input type="range" min={10} max={100} step={5} value={perimetry.spotContrastPct} onChange={(e) => onPatch('perimetry', { spotContrastPct: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">FLASH</span>
+              <span>{perimetry.exposureMs}MS</span>
+            </div>
+            <input type="range" min={150} max={500} step={25} value={perimetry.exposureMs} onChange={(e) => onPatch('perimetry', { exposureMs: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+        </div>
+      )}
+
+      {mode === 'motion-rdk' && (
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-2 gap-1.5">
+            {(['adaptive', 'manual'] as const).map((p) => (
+              <button key={p} onClick={() => onPatch('motionRdk', { progression: p })} className={btnToggle(motionRdk.progression === p)}>{p}</button>
+            ))}
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">COHERENCE</span>
+              <span className="font-bold">{motionRdk.coherencePct.toFixed(1)}%</span>
+            </div>
+            <input type="range" min={2} max={100} step={1} value={motionRdk.coherencePct} onChange={(e) => onPatch('motionRdk', { coherencePct: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">SPEED</span>
+              <span>{motionRdk.speedDegSec.toFixed(1)} °/S</span>
+            </div>
+            <input type="range" min={2} max={14} step={0.5} value={motionRdk.speedDegSec} onChange={(e) => onPatch('motionRdk', { speedDegSec: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">DOTS</span>
+              <span>{motionRdk.dotCount}</span>
+            </div>
+            <input type="range" min={100} max={400} step={20} value={motionRdk.dotCount} onChange={(e) => onPatch('motionRdk', { dotCount: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+        </div>
+      )}
+
+      {(mode === 'gabor' || mode === 'peripheral' || mode === 'crowding' || mode === 'flash-memory' || mode === 'motion-rdk') && (
+        <label className="flex items-center justify-between text-[10px] uppercase border-t border-neutral-300 dark:border-neutral-800 pt-2">
+          <span>Resume Last Level</span>
+          <input type="checkbox" checked={resumeLastLevel} onChange={onToggleResumeLastLevel} />
+        </label>
+      )}
+
       {/* Solo / Quick Answer Section */}
       <div className="pt-3 border-t border-black dark:border-white space-y-2.5">
         <div className="text-[9px] uppercase tracking-[0.25em] text-neutral-500">
@@ -754,6 +853,15 @@ export const DisplayModeControls: React.FC<Props> = ({
               </button>
             )}
           </div>
+        )}
+
+        {prompt.kind === 'perimetry' && (
+          <button
+            onClick={() => onAnswer('seen')}
+            className="w-full py-4 bg-black text-white dark:bg-white dark:text-black text-xs font-black uppercase tracking-widest"
+          >
+            SEEN FLASH (Space)
+          </button>
         )}
 
         {prompt.kind === 'vernier' && (

@@ -11,6 +11,7 @@ import {
   Contrast,
   Copy,
   Crosshair,
+  Dumbbell,
   Eye,
   Grid3x3,
   Keyboard,
@@ -19,6 +20,7 @@ import {
   Minimize,
   Monitor,
   Moon,
+  Move,
   Palette,
   Radar,
   Ruler,
@@ -26,6 +28,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sun,
+  Target,
   Timer,
   Type,
   Volume2,
@@ -44,6 +47,7 @@ import type {
   BreakCoachConfig,
   CalibrationData,
   ColorVisionConfig,
+  ConditionTag,
   ContrastConfig,
   CrowdingConfig,
   Direction,
@@ -52,9 +56,12 @@ import type {
   FlashMemoryConfig,
   GaborConfig,
   LegibilityConfig,
+  LensCondition,
   ModeId,
+  MotionRdkConfig,
   NearReadingConfig,
   PeerMessage,
+  PerimetryConfig,
   PeripheralConfig,
   PromptDescriptor,
   SaccadesConfig,
@@ -75,7 +82,9 @@ import {
   DEFAULT_FLASH_MEMORY,
   DEFAULT_GABOR,
   DEFAULT_LEGIBILITY,
+  DEFAULT_MOTION_RDK,
   DEFAULT_NEAR_READING,
+  DEFAULT_PERIMETRY,
   DEFAULT_PERIPHERAL,
   DEFAULT_SACCADES,
   DEFAULT_VERNIER,
@@ -102,6 +111,9 @@ import {
   type StaircaseState,
 } from './lib/staircase';
 import { computeEtdrsLogMAR, generateEtdrsChart, type EtdrsRow } from './components/optotypes/EtdrsWallChart';
+import { PerimetryDisplayView, generatePerimetryGrid, type PerimetryPoint } from './components/optotypes/PerimetryView';
+import { MotionRdkCanvas } from './components/optotypes/MotionRdkCanvas';
+import { loadDrillLevel, saveDrillLevel } from './lib/drillMemory';
 import type { CheckupStep } from './components/CheckupModal';
 import {
   appendSession,
@@ -155,6 +167,9 @@ const PrintableReport = lazy(() =>
 const ShortcutsModal = lazy(() =>
   import('./components/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal }))
 );
+const RoutineModal = lazy(() =>
+  import('./components/RoutineModal').then((m) => ({ default: m.RoutineModal }))
+);
 import {
   AccommodativeDisplayView,
   BreakCoachDisplayView as TrainBreakCoachView,
@@ -181,6 +196,8 @@ const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   Timer,
   Zap,
   AlignCenterVertical,
+  Target,
+  Move,
 };
 
 const DIRS4: Direction[] = ['up', 'down', 'left', 'right'];
@@ -215,6 +232,7 @@ export default function App() {
   const [showDistanceTarget, setShowDistanceTarget] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
   const [showCheckup, setShowCheckup] = useState(false);
+  const [showRoutines, setShowRoutines] = useState(false);
   const [showReport, setShowReport] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [checkupSteps, setCheckupSteps] = useState<CheckupStep[] | null>(null);
@@ -257,6 +275,20 @@ export default function App() {
   const [flashMemory, setFlashMemory] = useState<FlashMemoryConfig>(DEFAULT_FLASH_MEMORY);
   const [vernier, setVernier] = useState<VernierConfig>(DEFAULT_VERNIER);
   const [vernierSign, setVernierSign] = useState<-1 | 1>(1);
+  const [perimetry, setPerimetry] = useState<PerimetryConfig>(DEFAULT_PERIMETRY);
+  const [motionRdk, setMotionRdk] = useState<MotionRdkConfig>(DEFAULT_MOTION_RDK);
+  const [rdkDir, setRdkDir] = useState<Direction>('right');
+  const [rdkVisible, setRdkVisible] = useState(true);
+
+  // Perimetry visual field runtime state
+  const [perimPoints, setPerimPoints] = useState<PerimetryPoint[]>(() => generatePerimetryGrid(DEFAULT_PERIMETRY.gridSize));
+  const [perimQueue, setPerimQueue] = useState<number[]>([]);
+  const [perimCursor, setPerimCursor] = useState(0);
+  const [perimFlash, setPerimFlash] = useState(false);
+  const [perimComplete, setPerimComplete] = useState(false);
+  const perimSeenRef = useRef(false);
+  const perimOnsetTimerRef = useRef<number | null>(null);
+  const perimOffTimerRef = useRef<number | null>(null);
 
   // ETDRS chart state
   const [etdrsRows, setEtdrsRows] = useState<EtdrsRow[]>(() => generateEtdrsChart(1));
@@ -329,6 +361,14 @@ export default function App() {
     if (delayedFlashRef.current !== null) {
       window.clearTimeout(delayedFlashRef.current);
       delayedFlashRef.current = null;
+    }
+    if (perimOnsetTimerRef.current !== null) {
+      window.clearTimeout(perimOnsetTimerRef.current);
+      perimOnsetTimerRef.current = null;
+    }
+    if (perimOffTimerRef.current !== null) {
+      window.clearTimeout(perimOffTimerRef.current);
+      perimOffTimerRef.current = null;
     }
   }, []);
 
@@ -556,6 +596,24 @@ export default function App() {
           : vernier;
       setVernier(nextVernier);
       setVernierSign(Math.random() < 0.5 ? -1 : 1);
+    } else if (mode === 'perimetry') {
+      const pts = generatePerimetryGrid(perimetry.gridSize);
+      const shuffled = pts.map((p) => p.id).sort(() => Math.random() - 0.5);
+      setPerimPoints(pts);
+      setPerimQueue(shuffled);
+      setPerimCursor(0);
+      setPerimFlash(false);
+      setPerimComplete(false);
+      perimSeenRef.current = false;
+    } else if (mode === 'motion-rdk') {
+      const mem = settings.resumeLastLevel ? loadDrillLevel(settings.activeProfileId, settings.activeEye, 'motion-rdk') : null;
+      const nextRdk =
+        motionRdk.progression === 'adaptive'
+          ? { ...motionRdk, coherencePct: mem?.coherencePct ?? DEFAULT_MOTION_RDK.coherencePct }
+          : motionRdk;
+      setMotionRdk(nextRdk);
+      setRdkDir(pickRandom(DIRS4));
+      setRdkVisible(true);
     } else if (mode === 'contrast') {
       const nextContrast =
         contrast.progression === 'adaptive'
@@ -570,7 +628,7 @@ export default function App() {
         seedOffset: isEyeSwitch ? prev.seedOffset + 1 : prev.seedOffset,
       }));
     } else if (mode === 'astigmatism') {
-      setAstigmatism((prev) => ({ ...prev, highlightedHour: null }));
+      setAstigmatism((prev) => ({ ...prev, highlightedHour: null, fanAxisDeg: 90 }));
     } else if (mode === 'amsler') {
       setAmsler((prev) => ({ ...prev, markedCells: [], notes: '' }));
     } else if (mode === 'saccades') {
@@ -583,36 +641,40 @@ export default function App() {
       setAccommNearChar(pickRandom(SLOAN_LETTERS));
       accommSwitchTsRef.current = 0; // exclude initial idle before first switch
     } else if (mode === 'peripheral') {
+      const mem = settings.resumeLastLevel ? loadDrillLevel(settings.activeProfileId, settings.activeEye, 'peripheral') : null;
       const nextPeriph = {
         ...peripheral,
-        eccentricityPct: DEFAULT_PERIPHERAL.eccentricityPct,
-        exposureMs: DEFAULT_PERIPHERAL.exposureMs,
+        eccentricityPct: mem?.eccentricityPct ?? DEFAULT_PERIPHERAL.eccentricityPct,
+        exposureMs: mem?.exposureMs ?? DEFAULT_PERIPHERAL.exposureMs,
       };
       setPeripheral(nextPeriph);
       delayedFlashRef.current = window.setTimeout(() => triggerPeripheralFlash(nextPeriph), 300);
     } else if (mode === 'gabor') {
+      const mem = settings.resumeLastLevel ? loadDrillLevel(settings.activeProfileId, settings.activeEye, 'gabor') : null;
       const next =
         gabor.subMode === 'csf'
           ? { ...gabor, spatialFreqCpd: CSF_FREQUENCIES_CPD[0], contrastPct: 35, orientationDeg: pickRandom(GABOR_ORIENTS) }
           : gabor.progression === 'adaptive'
-            ? { ...gabor, contrastPct: DEFAULT_GABOR.contrastPct, orientationDeg: pickRandom(GABOR_ORIENTS) }
+            ? { ...gabor, contrastPct: mem?.contrastPct ?? DEFAULT_GABOR.contrastPct, orientationDeg: pickRandom(GABOR_ORIENTS) }
             : { ...gabor, orientationDeg: pickRandom(GABOR_ORIENTS) };
       setGabor(next);
       triggerGaborFlash(next);
     } else if (mode === 'crowding') {
+      const mem = settings.resumeLastLevel ? loadDrillLevel(settings.activeProfileId, settings.activeEye, 'crowding') : null;
       const nextCrowd = {
         ...crowding,
-        flankerSpacing: DEFAULT_CROWDING.flankerSpacing,
-        spanLength: DEFAULT_CROWDING.spanLength,
-        exposureMs: DEFAULT_CROWDING.exposureMs,
+        flankerSpacing: mem?.flankerSpacing ?? DEFAULT_CROWDING.flankerSpacing,
+        spanLength: mem?.spanLength ?? DEFAULT_CROWDING.spanLength,
+        exposureMs: mem?.exposureMs ?? DEFAULT_CROWDING.exposureMs,
       };
       setCrowding(nextCrowd);
       triggerCrowdingStimulus(nextCrowd);
     } else if (mode === 'flash-memory') {
+      const mem = settings.resumeLastLevel ? loadDrillLevel(settings.activeProfileId, settings.activeEye, 'flash-memory') : null;
       const nextFlash = {
         ...flashMemory,
-        exposureMs: DEFAULT_FLASH_MEMORY.exposureMs,
-        length: DEFAULT_FLASH_MEMORY.length,
+        exposureMs: mem?.exposureMs ?? DEFAULT_FLASH_MEMORY.exposureMs,
+        length: mem?.length ?? DEFAULT_FLASH_MEMORY.length,
       };
       setFlashMemory(nextFlash);
       delayedFlashRef.current = window.setTimeout(() => triggerFlashMemory(nextFlash), 250);
@@ -634,13 +696,51 @@ export default function App() {
     generateAcuityStimulus,
     generateContrastStimulus,
     generateSaccadeStimulus,
+    motionRdk,
+    perimetry.gridSize,
     peripheral,
+    settings.activeEye,
+    settings.activeProfileId,
+    settings.resumeLastLevel,
     triggerCrowdingStimulus,
     triggerFlashMemory,
     triggerGaborFlash,
     triggerPeripheralFlash,
     vernier,
   ]);
+
+  // Perimetry visual-field flash sequencer
+  useEffect(() => {
+    if (role !== 'display' || activeMode !== 'perimetry' || isPaused || perimComplete) return;
+    if (perimQueue.length === 0 || perimCursor >= perimQueue.length) return;
+    const activeId = perimQueue[perimCursor];
+    perimSeenRef.current = false;
+    setPerimFlash(false);
+
+    perimOnsetTimerRef.current = window.setTimeout(() => {
+      setPerimFlash(true);
+      perimOffTimerRef.current = window.setTimeout(() => {
+        setPerimFlash(false);
+      }, perimetry.exposureMs);
+      delayedFlashRef.current = window.setTimeout(() => {
+        const seen = perimSeenRef.current;
+        setPerimPoints((pts) => pts.map((p) => (p.id === activeId ? { ...p, seen } : p)));
+        if (perimCursor + 1 >= perimQueue.length) {
+          setPerimComplete(true);
+          playSound('complete', settings.soundEnabled);
+          showToast('Visual field map complete! Tap Save to log.');
+        } else {
+          setPerimCursor((c) => c + 1);
+        }
+      }, perimetry.exposureMs + 850);
+    }, 550);
+
+    return () => {
+      if (perimOnsetTimerRef.current !== null) window.clearTimeout(perimOnsetTimerRef.current);
+      if (perimOffTimerRef.current !== null) window.clearTimeout(perimOffTimerRef.current);
+      if (delayedFlashRef.current !== null) window.clearTimeout(delayedFlashRef.current);
+    };
+  }, [role, activeMode, isPaused, perimComplete, perimQueue, perimCursor, perimetry.exposureMs, settings.soundEnabled, showToast]);
 
   const switchEye = useCallback(
     (eye: EyeSide) => {
@@ -709,11 +809,19 @@ export default function App() {
 
     // Prevent fake 0-trial saved records on scored tests/drills
     const isEtdrs = activeMode === 'acuity' && acuity.optotypeSet === 'etdrs';
+    const perimTested = perimPoints.filter((p) => p.seen !== null).length;
+    const perimSeen = perimPoints.filter((p) => p.seen === true).length;
+    if (activeMode === 'perimetry' && perimTested === 0) {
+      showToast('Wait for at least one flash before saving.');
+      return;
+    }
+
     const requiresTrial =
       (activeMode === 'acuity' && !isEtdrs) ||
       activeMode === 'contrast' ||
       activeMode === 'gabor' ||
       activeMode === 'vernier' ||
+      activeMode === 'motion-rdk' ||
       activeMode === 'color-vision' ||
       activeMode === 'peripheral' ||
       activeMode === 'crowding' ||
@@ -785,6 +893,21 @@ export default function App() {
         value = Number(vernier.offsetArcmin.toFixed(2));
         display = `${vernier.offsetArcmin.toFixed(2)}′`;
       }
+    } else if (activeMode === 'perimetry') {
+      label = 'Field Seen %';
+      value = Math.round((perimSeen / perimTested) * 100);
+      display = `${perimSeen}/${perimTested} (${value}%)`;
+      notes = `Grid ${perimetry.gridSize} pts @ ${perimetry.spotContrastPct}%`;
+    } else if (activeMode === 'motion-rdk') {
+      if (motionRdk.progression === 'adaptive' && stRes) {
+        label = 'Coherence %';
+        value = Number(stRes.threshold.toFixed(1));
+        display = `${value.toFixed(1)}% (±${stRes.spread.toFixed(1)}%)`;
+      } else {
+        label = 'Coherence %';
+        value = Number(motionRdk.coherencePct.toFixed(1));
+        display = `${motionRdk.coherencePct.toFixed(1)}%`;
+      }
     } else if (activeMode === 'color-vision') {
       const parts: string[] = [];
       if (colorBreakdown.controlWrong > 0) parts.push(`Ctrl:${colorBreakdown.controlWrong} miss`);
@@ -813,6 +936,10 @@ export default function App() {
         label = 'Duochrome';
         value = duochromeChoice === 'red' ? -1 : duochromeChoice === 'green' ? 1 : 0;
         display = duochromeChoice ? `${duochromeChoice.toUpperCase()} clearer` : 'Not selected';
+      } else if (astigmatism.subMode === 'fan') {
+        label = 'Fan Axis';
+        value = astigmatism.fanAxisDeg;
+        display = `${astigmatism.fanAxisDeg}° meridian`;
       } else {
         label = 'Axis';
         value = astigmatism.highlightedHour ?? 0;
@@ -838,11 +965,14 @@ export default function App() {
         variantParts.push(`${acuity.countPerRow}/row`);
       }
       if (acuity.optotypeSet !== 'etdrs' && acuity.showCrowdingBars) variantParts.push('Crowded');
+      const dvaSpeed = acuity.motionSpeedDegSec ?? 0;
+      if (dvaSpeed > 0) variantParts.push(`DVA ${dvaSpeed}°/s`);
       details.variant = variantParts.join(' · ');
       details.optotypeSet = acuity.optotypeSet;
       details.directions = acuity.directions8 ? 8 : 4;
       details.countPerRow = acuity.countPerRow;
       details.crowded = acuity.showCrowdingBars || acuity.optotypeSet === 'crowded-sloan';
+      if (dvaSpeed > 0) details.motionSpeedDegSec = dvaSpeed;
       if (acuity.optotypeSet === 'etdrs') details.lettersCorrect = etdrsCorrect.size;
       if (staircase.reversals.length > 0) details.reversals = staircase.reversals.length;
     } else if (activeMode === 'contrast') {
@@ -864,7 +994,22 @@ export default function App() {
     } else if (activeMode === 'color-vision') {
       details.variant = colorVision.filterType === 'all' ? 'All Plates' : colorVision.filterType.toUpperCase();
     } else if (activeMode === 'astigmatism') {
-      details.variant = astigmatism.subMode === 'clock' ? 'Clock Dial' : 'Duochrome';
+      details.variant =
+        astigmatism.subMode === 'clock'
+          ? 'Clock Dial'
+          : astigmatism.subMode === 'fan'
+            ? '5° Fan Dial'
+            : 'Duochrome';
+    } else if (activeMode === 'perimetry') {
+      details.variant = `${perimetry.gridSize} pts · ${perimetry.spotContrastPct}%`;
+      details.gridSize = perimetry.gridSize;
+      details.spotContrastPct = perimetry.spotContrastPct;
+      details.blindCount = perimTested - perimSeen;
+    } else if (activeMode === 'motion-rdk') {
+      details.variant = `${motionRdk.speedDegSec} deg/s · ${motionRdk.dotCount} dots`;
+      details.speedDegSec = motionRdk.speedDegSec;
+      details.dotCount = motionRdk.dotCount;
+      if (staircase.reversals.length > 0) details.reversals = staircase.reversals.length;
     } else if (activeMode === 'saccades') {
       details.variant = saccades.subMode === 'pursuit' ? `Pursuit · ${saccades.pattern}` : 'Saccade Jump';
     } else if (activeMode === 'peripheral') {
@@ -889,12 +1034,37 @@ export default function App() {
       accuracyPct: acc,
       trials: trialCount > 0 ? trialCount : undefined,
       distanceMeters: calibration.distanceMeters,
+      lens: settings.activeLens,
+      ...(settings.activeTags.length > 0 ? { conditionTags: settings.activeTags } : {}),
       ...(Object.keys(details).length > 0 ? { details } : {}),
       ...(notes ? { notes } : {}),
     };
 
     const next = appendSession(record);
     setSessions(next);
+
+    // Persist last drill level per profile & eye for optional resume
+    if (activeMode === 'gabor' && gabor.subMode === 'single') {
+      saveDrillLevel(settings.activeProfileId, settings.activeEye, 'gabor', { contrastPct: value });
+    } else if (activeMode === 'motion-rdk') {
+      saveDrillLevel(settings.activeProfileId, settings.activeEye, 'motion-rdk', { coherencePct: value });
+    } else if (activeMode === 'peripheral') {
+      saveDrillLevel(settings.activeProfileId, settings.activeEye, 'peripheral', {
+        eccentricityPct: peripheral.eccentricityPct,
+        exposureMs: peripheral.exposureMs,
+      });
+    } else if (activeMode === 'crowding') {
+      saveDrillLevel(settings.activeProfileId, settings.activeEye, 'crowding', {
+        flankerSpacing: crowding.flankerSpacing,
+        spanLength: crowding.spanLength,
+        exposureMs: crowding.exposureMs,
+      });
+    } else if (activeMode === 'flash-memory') {
+      saveDrillLevel(settings.activeProfileId, settings.activeEye, 'flash-memory', {
+        exposureMs: flashMemory.exposureMs,
+        length: flashMemory.length,
+      });
+    }
     const ev = evaluateSession(record);
     setSavedVerdict({
       title: meta.shortTitle,
@@ -943,11 +1113,13 @@ export default function App() {
     accommTimes,
     acuity.countPerRow,
     acuity.directions8,
+    acuity.motionSpeedDegSec,
     acuity.optotypeSet,
     acuity.progression,
     acuity.showCrowdingBars,
     amsler.markedCells.length,
     amsler.notes,
+    astigmatism.fanAxisDeg,
     astigmatism.highlightedHour,
     astigmatism.subMode,
     bestGaborPct,
@@ -962,23 +1134,35 @@ export default function App() {
     contrast.mode,
     contrast.progression,
     correctCount,
+    crowding.exposureMs,
     crowding.flankerSpacing,
     crowding.mode,
     crowding.spanLength,
     duochromeChoice,
     flashMemory.contentType,
     flashMemory.exposureMs,
+    flashMemory.length,
     gabor.progression,
     gabor.sizeDeg,
     gabor.spatialFreqCpd,
+    motionRdk.coherencePct,
+    motionRdk.dotCount,
+    motionRdk.progression,
+    motionRdk.speedDegSec,
     nearReading.jaegerIndex,
+    perimPoints,
+    perimetry.gridSize,
+    perimetry.spotContrastPct,
     peripheral.eccentricityPct,
+    peripheral.exposureMs,
     peripheral.symbolType,
     saccades.pattern,
     saccades.subMode,
     vernier.progression,
     settings.activeEye,
+    settings.activeLens,
     settings.activeProfileId,
+    settings.activeTags,
     settings.soundEnabled,
     showToast,
     trialCount,
@@ -1305,6 +1489,47 @@ export default function App() {
           }
         }
         setVernierSign(Math.random() < 0.5 ? -1 : 1);
+      } else if (activeMode === 'perimetry') {
+        if (!perimComplete) {
+          perimSeenRef.current = true;
+          playSound('correct', settings.soundEnabled);
+          setFeedback({ correct: true, text: 'Flash logged!', ts: Date.now() });
+        }
+      } else if (activeMode === 'motion-rdk') {
+        const ok =
+          forceResult === 'correct'
+            ? true
+            : forceResult === 'wrong' || forceResult === 'skip'
+              ? false
+              : val === rdkDir;
+        setTrialCount((c) => c + 1);
+        if (ok) {
+          setCorrectCount((c) => c + 1);
+          setStreak((s) => s + 1);
+          playSound('correct', settings.soundEnabled);
+          setFeedback({ correct: true, text: `Correct! (${rdkDir.toUpperCase()})`, ts: Date.now() });
+        } else {
+          setStreak(0);
+          playSound('wrong', settings.soundEnabled);
+          setFeedback({ correct: false, text: `Flow was ${rdkDir.toUpperCase()}`, ts: Date.now() });
+        }
+        if (motionRdk.progression === 'adaptive') {
+          const step = advanceStaircase(
+            staircase,
+            motionRdk.coherencePct,
+            ok,
+            (lv) => Math.max(2, Number((lv * 0.72).toFixed(1))),
+            (lv) => Math.min(100, Number((lv * 1.32).toFixed(1))),
+            { downCount: 2, targetReversals: 6 }
+          );
+          setStaircase(step.state);
+          setMotionRdk((prev) => ({ ...prev, coherencePct: step.nextLevel }));
+          if (step.state.complete && !staircase.complete) {
+            const th = getStaircaseThreshold(step.state, 4);
+            showToast(`RDK complete (6 rev)! Avg: ${th ? th.threshold.toFixed(1) : ''}% — tap Save.`);
+          }
+        }
+        setRdkDir(pickRandom(DIRS4));
       } else if (activeMode === 'crowding') {
         const expected = (crowding.mode === 'flanked' ? crowdText[1] : crowdText).toLowerCase();
         const ok =
@@ -1384,27 +1609,41 @@ export default function App() {
       acuityItems,
       astigmatism.subMode,
       colorVision.plateIndex,
+      colorVisionDone,
       contrast.logCS,
       contrast.progression,
       contrastText,
       crowdText,
       crowding,
+      csfIdx,
+      csfResults,
       flashAnswer,
       flashMemory,
       gabor.contrastPct,
       gabor.orientationDeg,
+      gabor.spatialFreqCpd,
+      gabor.subMode,
       generateAcuityStimulus,
       generateContrastStimulus,
       generateSaccadeStimulus,
+      motionRdk,
+      perimComplete,
       periphContent,
       peripheral,
+      rdkDir,
       saccadeTarget.dir,
       settings.soundEnabled,
       showToast,
+      staircase,
+      streak,
       triggerCrowdingStimulus,
       triggerFlashMemory,
       triggerGaborFlash,
       triggerPeripheralFlash,
+      vernier.barOrientation,
+      vernier.offsetArcmin,
+      vernier.progression,
+      vernierSign,
     ]
   );
 
@@ -1424,9 +1663,10 @@ export default function App() {
         activeMode === 'near-reading' ||
         activeMode === 'gabor' ||
         activeMode === 'vernier' ||
+        activeMode === 'motion-rdk' ||
         activeMode === 'accommodative' ||
         activeMode === 'crowding' ||
-        (activeMode === 'astigmatism' && astigmatism.subMode === 'duochrome'),
+        (activeMode === 'astigmatism' && (astigmatism.subMode === 'duochrome' || astigmatism.subMode === 'fan')),
       canFlipPolarity:
         activeMode === 'contrast' ||
         activeMode === 'amsler' ||
@@ -1434,12 +1674,15 @@ export default function App() {
         activeMode === 'near-reading',
       canPause:
         activeMode === 'break-coach' ||
+        activeMode === 'perimetry' ||
+        activeMode === 'motion-rdk' ||
         (activeMode === 'saccades' && saccades.subMode === 'pursuit'),
       canNext:
         (activeMode === 'acuity' && acuity.optotypeSet !== 'etdrs') ||
         activeMode === 'contrast' ||
         activeMode === 'gabor' ||
         activeMode === 'vernier' ||
+        activeMode === 'motion-rdk' ||
         activeMode === 'color-vision' ||
         activeMode === 'saccades' ||
         activeMode === 'peripheral' ||
@@ -1450,7 +1693,8 @@ export default function App() {
         (activeMode === 'acuity' && acuity.progression === 'adaptive' && acuity.optotypeSet !== 'etdrs') ||
         (activeMode === 'contrast' && contrast.progression === 'adaptive') ||
         activeMode === 'gabor' ||
-        (activeMode === 'vernier' && vernier.progression === 'adaptive')
+        (activeMode === 'vernier' && vernier.progression === 'adaptive') ||
+        (activeMode === 'motion-rdk' && motionRdk.progression === 'adaptive')
           ? {
               reversals: staircase.reversals.length,
               targetReversals: activeMode === 'gabor' && gabor.subMode === 'csf' ? 4 : 6,
@@ -1538,11 +1782,40 @@ export default function App() {
         };
       }
       case 'astigmatism':
+        if (astigmatism.subMode === 'fan') {
+          return {
+            ...base,
+            kind: 'fan',
+            promptLabel: '5° Fine Axis Fan Dial',
+            subLabel: 'Tap meridian where lines look blackest',
+            currentMetric: `${astigmatism.fanAxisDeg}°`,
+          };
+        }
         return {
           ...base,
           kind: astigmatism.subMode === 'clock' ? 'clock' : 'duochrome',
           promptLabel: astigmatism.subMode === 'clock' ? 'Astigmatism Clock Dial' : 'Duochrome Red/Green Check',
           currentMetric: astigmatism.highlightedHour ? `${astigmatism.highlightedHour} o'clock` : 'Equal',
+        };
+      case 'perimetry': {
+        const tested = perimPoints.filter((p) => p.seen !== null).length;
+        const seen = perimPoints.filter((p) => p.seen === true).length;
+        return {
+          ...base,
+          kind: 'perimetry',
+          promptLabel: perimComplete ? 'Visual Field Map Complete' : 'Fixate center + · Tap SEEN on flash',
+          subLabel: `${seen}/${tested} seen · ${perimetry.gridSize} pts`,
+          currentMetric: `${seen}/${perimetry.gridSize}`,
+        };
+      }
+      case 'motion-rdk':
+        return {
+          ...base,
+          kind: 'direction4',
+          promptLabel: 'Which way do the dots flow?',
+          subLabel: `${motionRdk.progression === 'adaptive' ? '2-down/1-up staircase' : 'Manual explore'} · ${motionRdk.speedDegSec}°/s`,
+          answerKey: rdkDir.toUpperCase(),
+          currentMetric: `${motionRdk.coherencePct.toFixed(1)}%`,
         };
       case 'near-reading': {
         const lv = JAEGER_LEVELS[nearReading.jaegerIndex] ?? JAEGER_LEVELS[0];
@@ -1650,6 +1923,7 @@ export default function App() {
     acuity.progression,
     acuityItems,
     amsler.markedCells.length,
+    astigmatism.fanAxisDeg,
     astigmatism.highlightedHour,
     astigmatism.subMode,
     breakCoach.exercise,
@@ -1657,6 +1931,7 @@ export default function App() {
     checkupIdx,
     checkupSteps,
     colorVision.plateIndex,
+    colorVisionDone,
     contrast.logCS,
     contrast.mode,
     contrast.progression,
@@ -1676,10 +1951,17 @@ export default function App() {
     gabor.subMode,
     isPaused,
     legibility.fontSizePx,
+    motionRdk.coherencePct,
+    motionRdk.progression,
+    motionRdk.speedDegSec,
     nearReading.jaegerIndex,
+    perimComplete,
+    perimPoints,
+    perimetry.gridSize,
     periphContent,
     peripheral.exposureMs,
     peripheral.symbolType,
+    rdkDir,
     saccadeTarget.dir,
     saccades.subMode,
     staircase.complete,
@@ -1773,10 +2055,36 @@ export default function App() {
         const next = { ...astigmatism, ...patch };
         if ('subMode' in patch && patch.subMode !== astigmatism.subMode) {
           next.highlightedHour = null;
+          next.fanAxisDeg = 90;
           setDuochromeChoice(null);
           setFeedback(null);
         }
         setAstigmatism(next);
+        break;
+      }
+      case 'perimetry': {
+        const next = { ...perimetry, ...patch };
+        setPerimetry(next);
+        if ('gridSize' in patch && patch.gridSize !== perimetry.gridSize) {
+          const pts = generatePerimetryGrid(next.gridSize);
+          setPerimPoints(pts);
+          setPerimQueue(pts.map((p) => p.id).sort(() => Math.random() - 0.5));
+          setPerimCursor(0);
+          setPerimFlash(false);
+          setPerimComplete(false);
+          perimSeenRef.current = false;
+          resetRunCounters('Perimetry grid updated — restarted');
+        }
+        break;
+      }
+      case 'motionRdk': {
+        const next = { ...motionRdk, ...patch };
+        setMotionRdk(next);
+        if ('progression' in patch && patch.progression !== motionRdk.progression) {
+          resetRunCounters('RDK progression changed — score reset');
+        } else if ('coherencePct' in patch) {
+          setStaircase(createStaircaseState());
+        }
         break;
       }
       case 'nearReading':
@@ -1889,6 +2197,8 @@ export default function App() {
     gabor,
     generateAcuityStimulus,
     generateContrastStimulus,
+    motionRdk,
+    perimetry,
     peripheral,
     resetRunCounters,
     saccades,
@@ -1923,9 +2233,11 @@ export default function App() {
       else if (activeMode === 'near-reading') setNearReading((p) => ({ ...p, jaegerIndex: clamp(p.jaegerIndex + 1, 0, JAEGER_LEVELS.length - 1) }));
       else if (activeMode === 'gabor') { setGabor((p) => ({ ...p, contrastPct: clamp(p.contrastPct + 5, 0.1, 100) })); setStaircase(createStaircaseState()); }
       else if (activeMode === 'vernier') { setVernier((p) => ({ ...p, offsetArcmin: clamp(Number((p.offsetArcmin * 1.3).toFixed(2)), 0.05, 15) })); setStaircase(createStaircaseState()); }
+      else if (activeMode === 'motion-rdk') { setMotionRdk((p) => ({ ...p, coherencePct: clamp(Number((p.coherencePct * 1.3).toFixed(1)), 2, 100) })); setStaircase(createStaircaseState()); }
       else if (activeMode === 'accommodative') setAccommodative((p) => ({ ...p, logMAR: clamp(Number((p.logMAR + 0.1).toFixed(1)), -0.2, 1.0) }));
       else if (activeMode === 'crowding') setCrowding((p) => ({ ...p, logMAR: clamp(Number((p.logMAR + 0.1).toFixed(1)), -0.3, 1.0) }));
       else if (activeMode === 'astigmatism' && astigmatism.subMode === 'duochrome') setAstigmatism((p) => ({ ...p, duoLogMAR: clamp(Number((p.duoLogMAR + 0.1).toFixed(1)), -0.1, 1.0) }));
+      else if (activeMode === 'astigmatism' && astigmatism.subMode === 'fan') setAstigmatism((p) => ({ ...p, fanAxisDeg: (p.fanAxisDeg + 5) > 180 ? 0 : p.fanAxisDeg + 5 }));
     } else if (action === 'step-down') {
       if (activeMode === 'acuity') { setAcuity((p) => ({ ...p, logMAR: clamp(Number((p.logMAR - 0.1).toFixed(2)), -0.5, 1.0) })); setStaircase(createStaircaseState()); }
       else if (activeMode === 'contrast') { setContrast((p) => ({ ...p, logCS: clamp(Number((p.logCS + 0.15).toFixed(2)), 0, 3.0) })); setStaircase(createStaircaseState()); }
@@ -1933,14 +2245,17 @@ export default function App() {
       else if (activeMode === 'near-reading') setNearReading((p) => ({ ...p, jaegerIndex: clamp(p.jaegerIndex - 1, 0, JAEGER_LEVELS.length - 1) }));
       else if (activeMode === 'gabor') { setGabor((p) => ({ ...p, contrastPct: clamp(Number((p.contrastPct * 0.7).toFixed(2)), 0.1, 100) })); setStaircase(createStaircaseState()); }
       else if (activeMode === 'vernier') { setVernier((p) => ({ ...p, offsetArcmin: clamp(Number((p.offsetArcmin * 0.72).toFixed(2)), 0.05, 15) })); setStaircase(createStaircaseState()); }
+      else if (activeMode === 'motion-rdk') { setMotionRdk((p) => ({ ...p, coherencePct: clamp(Number((p.coherencePct * 0.72).toFixed(1)), 2, 100) })); setStaircase(createStaircaseState()); }
       else if (activeMode === 'accommodative') setAccommodative((p) => ({ ...p, logMAR: clamp(Number((p.logMAR - 0.1).toFixed(1)), -0.2, 1.0) }));
       else if (activeMode === 'crowding') setCrowding((p) => ({ ...p, logMAR: clamp(Number((p.logMAR - 0.1).toFixed(1)), -0.3, 1.0) }));
       else if (activeMode === 'astigmatism' && astigmatism.subMode === 'duochrome') setAstigmatism((p) => ({ ...p, duoLogMAR: clamp(Number((p.duoLogMAR - 0.1).toFixed(1)), -0.1, 1.0) }));
+      else if (activeMode === 'astigmatism' && astigmatism.subMode === 'fan') setAstigmatism((p) => ({ ...p, fanAxisDeg: (p.fanAxisDeg - 5) < 0 ? 180 : p.fanAxisDeg - 5 }));
     } else if (action === 'next') {
       if (activeMode === 'acuity') generateAcuityStimulus();
       else if (activeMode === 'contrast') generateContrastStimulus();
       else if (activeMode === 'gabor') triggerGaborFlash();
       else if (activeMode === 'vernier') setVernierSign(Math.random() < 0.5 ? -1 : 1);
+      else if (activeMode === 'motion-rdk') setRdkDir(pickRandom(DIRS4));
       else if (activeMode === 'color-vision') {
         setColorVisionDone(false);
         setColorVision((p) => ({ ...p, plateIndex: (p.plateIndex + 1) % activePlates.length }));
@@ -2004,6 +2319,13 @@ export default function App() {
     // Display host handles incoming validated remote commands
     if (msg.type === 'SET_MODE') startMode(msg.mode);
     else if (msg.type === 'SET_EYE') switchEye(msg.eye);
+    else if (msg.type === 'SET_CONDITION') {
+      setSettings((s) => ({
+        ...s,
+        activeLens: msg.lens,
+        ...(msg.tags !== undefined ? { activeTags: msg.tags } : {}),
+      }));
+    }
     else if (msg.type === 'ANSWER') handleAnswer(msg.value);
     else if (msg.type === 'EXAMINER_MARK') handleAnswer('', msg.result);
     else if (msg.type === 'CONTROL') handleControl(msg.action);
@@ -2075,6 +2397,8 @@ export default function App() {
     () => ({
       activeMode,
       eye: settings.activeEye,
+      lens: settings.activeLens,
+      tags: settings.activeTags,
       calibration,
       prompt,
       legibility,
@@ -2092,6 +2416,8 @@ export default function App() {
       breakCoach,
       flashMemory,
       vernier,
+      perimetry,
+      motionRdk,
       distanceTarget: distanceTargetMeta,
       updatedAt: Date.now(),
     }),
@@ -2110,11 +2436,15 @@ export default function App() {
       flashMemory,
       gabor,
       legibility,
+      motionRdk,
       nearReading,
+      perimetry,
       peripheral,
       prompt,
       saccades,
       settings.activeEye,
+      settings.activeLens,
+      settings.activeTags,
       vernier,
     ]
   );
@@ -2181,6 +2511,9 @@ export default function App() {
       } else if (isDirectional && e.key === 'ArrowRight') {
         e.preventDefault();
         handleAnswer('right');
+      } else if (e.key === ' ' && activeMode === 'perimetry') {
+        e.preventDefault();
+        handleAnswer('seen');
       } else if (e.key === ' ' && prompt.canNext) {
         e.preventDefault();
         handleControl('next');
@@ -2295,6 +2628,13 @@ export default function App() {
 
             <div className="flex items-center gap-1.5 font-mono">
               <button
+                onClick={() => setShowRoutines(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-black dark:border-white text-[10px] font-bold uppercase tracking-wider hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition"
+              >
+                <Dumbbell className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Routines</span>
+              </button>
+              <button
                 onClick={() => setShowCheckup(true)}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-black text-white dark:bg-white dark:text-black text-[10px] font-bold uppercase tracking-wider hover:opacity-80 transition"
               >
@@ -2363,7 +2703,7 @@ export default function App() {
           <section className="grid grid-cols-1 lg:grid-cols-12 border border-black dark:border-white corner-ticks">
             <div className="lg:col-span-8 p-6 sm:p-10 space-y-6 optical-grid-bg border-b lg:border-b-0 lg:border-r border-black dark:border-white">
               <div className="flex flex-wrap items-center gap-3 text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">
-                <span>+ 15 SPECIMENS</span>
+                <span>+ 17 SPECIMENS</span>
                 <span>/</span>
                 <span>LOGMAR -0.5 → 1.0</span>
                 <span>/</span>
@@ -2441,10 +2781,10 @@ export default function App() {
             </div>
           </section>
 
-          {/* Vision Tests Specimen Ledger (01–07) */}
+          {/* Vision Tests Specimen Ledger (01–09) */}
           <section className="space-y-4">
             <div className="flex items-end justify-between border-b-2 border-black dark:border-white pb-2">
-              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">01–08 // Vision Testing</h2>
+              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">01–09 // Vision Testing</h2>
               <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">Diagnostic Suite</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-black dark:border-white">
@@ -2482,10 +2822,10 @@ export default function App() {
             </div>
           </section>
 
-          {/* Eye Training Specimen Ledger (08–14) */}
+          {/* Eye Training Specimen Ledger (10–17) */}
           <section className="space-y-4">
             <div className="flex items-end justify-between border-b-2 border-black dark:border-white pb-2">
-              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">09–15 // Eye Training</h2>
+              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">10–17 // Eye Training</h2>
               <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">Perceptual Drills</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-black dark:border-white">
@@ -2502,7 +2842,7 @@ export default function App() {
                   >
                     <div className="flex items-start justify-between w-full">
                       <span className="text-4xl font-mono font-black leading-none tracking-tighter opacity-25 group-hover:opacity-100">
-                        {String(idx + 8).padStart(2, '0')}
+                        {String(idx + 10).padStart(2, '0')}
                       </span>
                       <Icon className="w-4 h-4 opacity-70 group-hover:opacity-100" />
                     </div>
@@ -2514,11 +2854,6 @@ export default function App() {
                   </button>
                 );
               })}
-              <div className="hidden lg:flex flex-col items-center justify-center p-5 border-r border-b border-black dark:border-white optical-grid-bg text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500 text-center gap-2">
-                <Zap className="w-5 h-5 opacity-40" />
-                <span>High-Ceiling Mode</span>
-                <span>20MS // 24 CPD</span>
-              </div>
             </div>
           </section>
         </main>
@@ -2556,6 +2891,24 @@ export default function App() {
               else startMode(first.mode);
             }}
             onClose={() => setShowCheckup(false)}
+          />
+        )}
+        {showRoutines && (
+          <RoutineModal
+            resumeLastLevel={settings.resumeLastLevel}
+            onToggleResume={() => setSettings((s) => ({ ...s, resumeLastLevel: !s.resumeLastLevel }))}
+            onStartRoutine={(steps, name) => {
+              setShowRoutines(false);
+              setCheckupSteps(steps);
+              setCheckupIdx(0);
+              setCheckupName(name);
+              startDisplayHost();
+              const first = steps[0];
+              setSettings((s) => ({ ...s, activeEye: first.eye }));
+              if (first.mode === 'distance-target') setShowDistanceTarget(true);
+              else startMode(first.mode);
+            }}
+            onClose={() => setShowRoutines(false)}
           />
         )}
         {showReport && (
@@ -2648,6 +3001,52 @@ export default function App() {
             ))}
           </div>
 
+          {/* Lens Condition Selector */}
+          <div className="hidden md:inline-flex border border-black dark:border-white divide-x divide-black dark:divide-white text-[10px] font-bold" title="Active eyewear / correction condition">
+            {([
+              ['uncorrected', 'RAW', 'Uncorrected (no glasses/contacts)'],
+              ['glasses', 'GLS', 'Wearing glasses'],
+              ['contacts', 'CNT', 'Wearing contacts'],
+            ] as [LensCondition, string, string][]).map(([val, lbl, tip]) => (
+              <button
+                key={val}
+                title={tip}
+                onClick={() => setSettings((s) => ({ ...s, activeLens: val }))}
+                className={`px-1.5 py-1 ${
+                  settings.activeLens === val ? 'bg-black text-white dark:bg-white dark:text-black' : 'text-neutral-500'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
+          {/* Optional Condition Tags (wide screens) */}
+          <div className="hidden xl:inline-flex border border-neutral-400 dark:border-neutral-700 divide-x divide-neutral-400 dark:divide-neutral-700 text-[9px] font-bold">
+            {(['fresh', 'tired', 'dim'] as ConditionTag[]).map((tag) => {
+              const on = settings.activeTags.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  title={`Toggle condition tag: ${tag.toUpperCase()}`}
+                  onClick={() =>
+                    setSettings((s) => ({
+                      ...s,
+                      activeTags: s.activeTags.includes(tag)
+                        ? s.activeTags.filter((t) => t !== tag)
+                        : [...s.activeTags, tag],
+                    }))
+                  }
+                  className={`px-1.5 py-1 uppercase ${
+                    on ? 'bg-black text-white dark:bg-white dark:text-black' : 'text-neutral-500'
+                  }`}
+                >
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+
           {/* Wireless Pair Pill */}
           <button
             onClick={() => setShowQrModal(true)}
@@ -2693,6 +3092,14 @@ export default function App() {
             title="Toggle spoken voice prompts (TTS)"
           >
             TTS
+          </button>
+          <button
+            onClick={() => setShowRoutines(true)}
+            className="hidden lg:inline-flex items-center gap-1 px-2 py-1.5 border border-black dark:border-white text-[10px] font-bold uppercase hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black"
+            title="Start Daily Training Routine"
+          >
+            <Dumbbell className="w-3.5 h-3.5" />
+            Routines
           </button>
           <button
             onClick={() => setShowCheckup(true)}
@@ -2835,6 +3242,54 @@ export default function App() {
                   New Room Code
                 </button>
               )}
+              <div className="w-full pt-2 border-t border-neutral-300 dark:border-neutral-800 space-y-2 text-[10px] font-mono">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="uppercase text-neutral-500">Lens</span>
+                  <div className="inline-flex border border-black dark:border-white divide-x divide-black dark:divide-white font-bold">
+                    {([
+                      ['uncorrected', 'RAW'],
+                      ['glasses', 'GLS'],
+                      ['contacts', 'CNT'],
+                    ] as [LensCondition, string][]).map(([val, lbl]) => (
+                      <button
+                        key={val}
+                        onClick={() => setSettings((s) => ({ ...s, activeLens: val }))}
+                        className={`px-2 py-0.5 ${
+                          settings.activeLens === val ? 'bg-black text-white dark:bg-white dark:text-black' : 'text-neutral-500'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="uppercase text-neutral-500">Tags</span>
+                  <div className="inline-flex border border-neutral-400 dark:border-neutral-700 divide-x divide-neutral-400 dark:divide-neutral-700 font-bold">
+                    {(['fresh', 'tired', 'dim'] as ConditionTag[]).map((tag) => {
+                      const on = settings.activeTags.includes(tag);
+                      return (
+                        <button
+                          key={tag}
+                          onClick={() =>
+                            setSettings((s) => ({
+                              ...s,
+                              activeTags: s.activeTags.includes(tag)
+                                ? s.activeTags.filter((t) => t !== tag)
+                                : [...s.activeTags, tag],
+                            }))
+                          }
+                          className={`px-2 py-0.5 uppercase ${
+                            on ? 'bg-black text-white dark:bg-white dark:text-black' : 'text-neutral-500'
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
               <p className="text-[10px] font-mono uppercase tracking-wider text-neutral-500">
                 Or pick any specimen to run solo →
               </p>
@@ -2845,7 +3300,7 @@ export default function App() {
           <div className="lg:col-span-8 space-y-6">
             <div>
               <div className="text-[11px] font-mono font-bold uppercase tracking-[0.25em] border-b border-black dark:border-white pb-1.5 mb-0">
-                01–08 // Vision Testing
+                01–09 // Vision Testing
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 border-l border-black dark:border-white bg-white dark:bg-neutral-950">
                 {MODES_CATALOG.filter((m) => m.category === 'test').map((m, idx) => {
@@ -2871,7 +3326,7 @@ export default function App() {
             </div>
             <div>
               <div className="text-[11px] font-mono font-bold uppercase tracking-[0.25em] border-b border-black dark:border-white pb-1.5 mb-0">
-                09–15 // Eye Training
+                10–17 // Eye Training
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 border-l border-black dark:border-white bg-white dark:bg-neutral-950">
                 {MODES_CATALOG.filter((m) => m.category === 'train').map((m, idx) => {
@@ -2883,7 +3338,7 @@ export default function App() {
                       className="group text-left p-4 border-r border-b border-black dark:border-white hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition flex flex-col justify-between gap-4 min-h-[112px]"
                     >
                       <div className="flex items-start justify-between">
-                        <span className="text-xl font-mono font-black opacity-30 group-hover:opacity-100">{String(idx + 9).padStart(2, '0')}</span>
+                        <span className="text-xl font-mono font-black opacity-30 group-hover:opacity-100">{String(idx + 10).padStart(2, '0')}</span>
                         <Icon className="w-4 h-4 opacity-70" />
                       </div>
                       <div>
@@ -2966,6 +3421,32 @@ export default function App() {
                 config={astigmatism}
                 calibration={calibration}
                 onSelectHour={(hr) => setAstigmatism((p) => ({ ...p, highlightedHour: hr }))}
+                onSelectFanAxis={(deg) => setAstigmatism((p) => ({ ...p, fanAxisDeg: deg }))}
+              />
+            )}
+            {activeMode === 'perimetry' && (
+              <PerimetryDisplayView
+                config={perimetry}
+                points={perimPoints}
+                activePointId={
+                  !perimComplete && perimQueue.length > 0 && perimCursor < perimQueue.length
+                    ? perimQueue[perimCursor]
+                    : null
+                }
+                flashVisible={perimFlash}
+                isComplete={perimComplete}
+                testedCount={perimPoints.filter((p) => p.seen !== null).length}
+                seenCount={perimPoints.filter((p) => p.seen === true).length}
+                onSeenClick={() => handleAnswer('seen')}
+              />
+            )}
+            {activeMode === 'motion-rdk' && (
+              <MotionRdkCanvas
+                config={motionRdk}
+                calibration={calibration}
+                direction={rdkDir}
+                visible={rdkVisible}
+                isRunning={!isPaused}
               />
             )}
             {activeMode === 'near-reading' && (
@@ -3092,6 +3573,12 @@ export default function App() {
               breakCoach={breakCoach}
               flashMemory={flashMemory}
               vernier={vernier}
+              perimetry={perimetry}
+              motionRdk={motionRdk}
+              resumeLastLevel={settings.resumeLastLevel}
+              onToggleResumeLastLevel={() =>
+                setSettings((s) => ({ ...s, resumeLastLevel: !s.resumeLastLevel }))
+              }
               onPatch={patchSection}
               onAnswer={(v) => handleAnswer(v)}
               onReset={() => startMode(activeMode)}
@@ -3233,6 +3720,23 @@ export default function App() {
             else startMode(first.mode);
           }}
           onClose={() => setShowCheckup(false)}
+        />
+      )}
+      {showRoutines && (
+        <RoutineModal
+          resumeLastLevel={settings.resumeLastLevel}
+          onToggleResume={() => setSettings((s) => ({ ...s, resumeLastLevel: !s.resumeLastLevel }))}
+          onStartRoutine={(steps, name) => {
+            setShowRoutines(false);
+            setCheckupSteps(steps);
+            setCheckupIdx(0);
+            setCheckupName(name);
+            const first = steps[0];
+            setSettings((s) => ({ ...s, activeEye: first.eye }));
+            if (first.mode === 'distance-target') setShowDistanceTarget(true);
+            else startMode(first.mode);
+          }}
+          onClose={() => setShowRoutines(false)}
         />
       )}
       {showReport && (

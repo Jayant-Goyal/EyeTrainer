@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AcuityConfig,
   AmslerConfig,
@@ -20,6 +20,7 @@ import {
   mmToPx,
   optotypeHeightMm,
   optotypeHeightPx,
+  pxPerDegree,
   recommendedDistanceStep,
   wcagContrastRatio,
 } from '../../lib/calibration';
@@ -29,7 +30,7 @@ import { formatPrecisionBadge, useDisplayPrecision } from '../../lib/displayPrec
 import { LandoltCSvg, LetterOptotype, TumblingESvg } from '../optotypes/OptotypeGlyph';
 import { DitheredContrastCanvas } from '../optotypes/DitheredContrastCanvas';
 import { IshiharaPlateCanvas } from '../optotypes/IshiharaPlateCanvas';
-import { AstigmatismClockDial, DuochromeChart } from '../optotypes/AstigmatismVisual';
+import { AstigmatismClockDial, AstigmatismFanDial, DuochromeChart } from '../optotypes/AstigmatismVisual';
 import { VernierCanvas } from '../optotypes/VernierCanvas';
 import { EtdrsWallChart, type EtdrsRow } from '../optotypes/EtdrsWallChart';
 
@@ -53,6 +54,40 @@ export const AcuityDisplayView: React.FC<{
   onToggleEtdrsRow,
 }) => {
   const win = useWindowSize();
+  const [motionOffsetX, setMotionOffsetX] = useState(0);
+  const motionSpeed = config.motionSpeedDegSec ?? 0;
+
+  // Dynamic Visual Acuity (DVA) horizontal glide at calibrated deg/sec
+  useEffect(() => {
+    if (motionSpeed <= 0 || config.optotypeSet === 'etdrs') {
+      setMotionOffsetX(0);
+      return;
+    }
+    const ppd = pxPerDegree(calibration.distanceMeters, calibration.pxPerMm);
+    const maxShiftPx = Math.max(40, Math.min(win.width * 0.28, 220));
+    const speedPxSec = Math.max(20, ppd * motionSpeed);
+    let x = 0;
+    let dir = 1;
+    let lastNow = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+      lastNow = now;
+      x += dir * speedPxSec * dt;
+      if (x > maxShiftPx) {
+        x = maxShiftPx;
+        dir = -1;
+      } else if (x < -maxShiftPx) {
+        x = -maxShiftPx;
+        dir = 1;
+      }
+      setMotionOffsetX(x);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [motionSpeed, config.optotypeSet, calibration.distanceMeters, calibration.pxPerMm, win.width]);
+
   if (config.optotypeSet === 'etdrs' && etdrsRows && etdrsCorrect && onToggleEtdrsLetter && onToggleEtdrsRow) {
     return (
       <EtdrsWallChart
@@ -82,7 +117,10 @@ export const AcuityDisplayView: React.FC<{
 
   return (
     <div className="flex flex-col items-center justify-center w-full h-full bg-white text-slate-900 px-6 py-10 pb-20 relative overflow-hidden">
-      <div className="flex flex-wrap items-center justify-center gap-8 sm:gap-12">
+      <div
+        className="flex flex-wrap items-center justify-center gap-8 sm:gap-12 will-change-transform"
+        style={motionSpeed > 0 ? { transform: `translateX(${motionOffsetX.toFixed(1)}px)` } : undefined}
+      >
         {currentItems.map((item, idx) => {
           if (config.optotypeSet === 'tumbling-e') {
             return (
@@ -141,6 +179,14 @@ export const AcuityDisplayView: React.FC<{
           <span>DEC <strong>{logMARToDecimal(config.logMAR)}</strong></span>
           <span>/</span>
           <span>{heightMm.toFixed(1)}MM ({heightPx.toFixed(1)}PX)</span>
+          {motionSpeed > 0 && (
+            <>
+              <span>/</span>
+              <span className="bg-black text-white px-1.5 py-0.5 text-[10px] font-bold">
+                DVA {motionSpeed} DEG/S
+              </span>
+            </>
+          )}
           {heightPx > clampedPx + 2 && (
             <span className="bg-black text-white px-1.5 py-0.5 text-[10px] font-bold uppercase">Capped</span>
           )}
@@ -346,10 +392,12 @@ export const AstigmatismDisplayView: React.FC<{
   config: AstigmatismConfig;
   calibration: CalibrationData;
   onSelectHour?: (hour: number) => void;
-}> = ({ config, calibration, onSelectHour }) => {
+  onSelectFanAxis?: (deg: number) => void;
+}> = ({ config, calibration, onSelectHour, onSelectFanAxis }) => {
   const win = useWindowSize();
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const dialSize = Math.min(440, Math.max(240, Math.min(win.width * 0.78, win.height * 0.6)));
+  const fanSize = Math.min(560, Math.max(280, Math.min(win.width * 0.85, win.height * 0.78)));
   const duoPx = optotypeHeightPx(config.duoLogMAR, calibration.distanceMeters, calibration.pxPerMm);
   const duoPixelLimited = duoPx * dpr < 7;
 
@@ -375,6 +423,22 @@ export const AstigmatismDisplayView: React.FC<{
                 Tap a clock hour on screen or select via your remote if one meridian stands out darker.
               </p>
             )}
+          </div>
+        </>
+      ) : config.subMode === 'fan' ? (
+        <>
+          <AstigmatismFanDial
+            sizePx={fanSize}
+            selectedAxisDeg={config.fanAxisDeg}
+            onSelectAxis={onSelectFanAxis}
+          />
+          <div className="text-center space-y-1 font-mono">
+            <p className="text-xs font-bold uppercase text-black">
+              5° Fine Axis Fan — Selected Meridian: {config.fanAxisDeg}°
+            </p>
+            <p className="text-[11px] text-neutral-500">
+              Tap any spoke or step ±5° on Remote / controls to pinpoint the sharpest, blackest line.
+            </p>
           </div>
         </>
       ) : (

@@ -124,3 +124,94 @@ export const DuochromeChart: React.FC<DuochromeProps> = ({ optotypeSizePx }) => 
     </div>
   );
 };
+
+interface FanProps {
+  sizePx: number;
+  selectedAxisDeg: number; // 0..180 in 5-deg increments
+  onSelectAxis?: (deg: number) => void;
+}
+
+/**
+ * 5°-resolution astigmatism fan-and-block semicircle dial (0° to 180°, 37 radial spokes).
+ * Allows pinpointing the sharpest/darkest meridian far more precisely than a 30° clock dial.
+ */
+export const AstigmatismFanDial: React.FC<FanProps> = ({ sizePx, selectedAxisDeg, onSelectAxis }) => {
+  const cx = 240;
+  const cy = 245;
+  const outerR = 195;
+  const innerR = 44;
+  const axes = Array.from({ length: 37 }, (_, i) => i * 5); // 0, 5, ..., 180
+
+  return (
+    <svg
+      width={sizePx}
+      height={Math.round(sizePx * 0.6)}
+      viewBox="0 0 480 280"
+      className="max-w-full h-auto select-none"
+      aria-label="5-degree astigmatism fan chart"
+    >
+      <path
+        d={`M ${cx - outerR - 14} ${cy} A ${outerR + 14} ${outerR + 14} 0 0 1 ${cx + outerR + 14} ${cy}`}
+        fill="none"
+        stroke="#e5e5e5"
+        strokeWidth="1.5"
+      />
+      {axes.map((deg) => {
+        // 0 deg = right, 90 deg = straight up, 180 deg = left
+        const rad = (-deg * Math.PI) / 180;
+        const isMajor = deg % 30 === 0;
+        const isMid = deg % 15 === 0 && !isMajor;
+        const isSelected = Math.round(selectedAxisDeg) === deg;
+        const labelR = outerR + 24;
+        const lx = cx + Math.cos(rad) * labelR;
+        const ly = cy + Math.sin(rad) * labelR;
+
+        return (
+          <g
+            key={deg}
+            className={onSelectAxis ? 'cursor-pointer' : ''}
+            onClick={() => onSelectAxis?.(deg)}
+          >
+            <line
+              x1={cx + Math.cos(rad) * innerR}
+              y1={cy + Math.sin(rad) * innerR}
+              x2={cx + Math.cos(rad) * outerR}
+              y2={cy + Math.sin(rad) * outerR}
+              stroke={isSelected ? '#000000' : isMajor ? '#262626' : '#737373'}
+              strokeWidth={isSelected ? 4.2 : isMajor ? 2.4 : isMid ? 1.8 : 1.15}
+              strokeOpacity={isSelected ? 1 : 0.85}
+            />
+            {isMajor && (
+              <text
+                x={lx}
+                y={ly}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                fontSize="12"
+                fontWeight={isSelected ? '900' : '700'}
+                fontFamily="monospace"
+                fill="#000000"
+              >
+                {deg}°
+              </text>
+            )}
+          </g>
+        );
+      })}
+      {/* Rotating precision indicator needle on selected 5° axis */}
+      <circle cx={cx} cy={cy} r="7" fill="#000000" />
+      <circle cx={cx} cy={cy} r="2.5" fill="#ffffff" />
+      <text
+        x={cx}
+        y={cy + 24}
+        textAnchor="middle"
+        fontSize="12"
+        fontWeight="700"
+        fontFamily="monospace"
+        fill="#000000"
+      >
+        AXIS {selectedAxisDeg}°
+      </text>
+    </svg>
+  );
+};

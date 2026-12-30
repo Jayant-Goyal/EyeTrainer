@@ -132,6 +132,14 @@ export function loadSettings(): AppSettings {
     wakeLockEnabled: typeof saved.wakeLockEnabled === 'boolean' ? saved.wakeLockEnabled : DEFAULT_SETTINGS.wakeLockEnabled,
     examinerMode: typeof saved.examinerMode === 'boolean' ? saved.examinerMode : DEFAULT_SETTINGS.examinerMode,
     activeEye: isValidEyeSide(saved.activeEye) ? saved.activeEye : DEFAULT_SETTINGS.activeEye,
+    activeLens:
+      saved.activeLens === 'uncorrected' || saved.activeLens === 'glasses' || saved.activeLens === 'contacts'
+        ? saved.activeLens
+        : DEFAULT_SETTINGS.activeLens,
+    activeTags: Array.isArray(saved.activeTags)
+      ? saved.activeTags.filter((t): t is 'fresh' | 'tired' | 'dim' => t === 'fresh' || t === 'tired' || t === 'dim')
+      : [],
+    resumeLastLevel: typeof saved.resumeLastLevel === 'boolean' ? saved.resumeLastLevel : DEFAULT_SETTINGS.resumeLastLevel,
     activeProfileId: typeof saved.activeProfileId === 'string' && saved.activeProfileId.trim() ? saved.activeProfileId.slice(0, 64) : DEFAULT_SETTINGS.activeProfileId,
     displayMode: saved.displayMode === 'paired' || saved.displayMode === 'solo' ? saved.displayMode : DEFAULT_SETTINGS.displayMode,
     showDisclaimerBanner: typeof saved.showDisclaimerBanner === 'boolean' ? saved.showDisclaimerBanner : DEFAULT_SETTINGS.showDisclaimerBanner,
@@ -193,6 +201,8 @@ export function exportSessionsCSV(sessions: SessionRecord[], profiles: UserProfi
     'Mode',
     'Variant',
     'Eye',
+    'Lens',
+    'Conditions',
     'Metric',
     'Value',
     'Display',
@@ -210,6 +220,8 @@ export function exportSessionsCSV(sessions: SessionRecord[], profiles: UserProfi
       s.mode,
       typeof s.details?.variant === 'string' ? s.details.variant : '',
       s.eye,
+      s.lens ?? '',
+      s.conditionTags?.join(';') ?? '',
       s.primaryMetricLabel,
       s.primaryMetricValue,
       s.primaryMetricDisplay,

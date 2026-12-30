@@ -315,6 +315,15 @@ export function evaluateSession(s: SessionRecord): SessionEvaluation {
           referenceRange: 'Balanced ref: Equal clarity',
         };
       }
+      if (s.primaryMetricLabel === 'Fan Axis') {
+        return {
+          tier: 'info',
+          badge: 'AXIS LOG',
+          headline: `5° Fan axis: ${Math.round(v)}°`,
+          summary: 'Recorded preferred meridian on the 5°-resolution astigmatism fan dial. Compare OD vs OS clinically if persistent.',
+          referenceRange: 'Balanced ref: All lines equal',
+        };
+      }
       // Clock dial
       if (v === 0) {
         return {
@@ -535,6 +544,83 @@ export function evaluateSession(s: SessionRecord): SessionEvaluation {
       };
     }
 
+    case 'perimetry': {
+      const pct = acc ?? v;
+      if (pct >= 94) {
+        return {
+          tier: 'good',
+          badge: 'STRONG',
+          headline: `${Math.round(pct)}% field points seen`,
+          summary: 'Consistent peripheral detection across the tested grid (1–2 temporal misses can reflect your natural blind spot).',
+          referenceRange: 'Screening ref: ≥ 88% seen',
+          caveat: s.notes,
+        };
+      }
+      if (pct >= 82) {
+        return {
+          tier: 'typical',
+          badge: 'FAIR',
+          headline: `${Math.round(pct)}% field points seen`,
+          summary: 'Mostly normal with a few missed points — check strict center fixation and room glare, or re-test that eye.',
+          referenceRange: 'Screening ref: ≥ 88% seen',
+          caveat: s.notes,
+        };
+      }
+      if (pct >= 68) {
+        return {
+          tier: 'below',
+          badge: 'BELOW REF',
+          headline: `${Math.round(pct)}% field points seen`,
+          summary: 'Several missed spots outside the center. Verify viewing distance (~45 cm) and repeat with steady fixation.',
+          referenceRange: 'Screening ref: ≥ 88% seen',
+          caveat: s.notes,
+        };
+      }
+      return {
+        tier: 'flagged',
+        badge: 'REVIEW',
+        headline: `${Math.round(pct)}% field points seen`,
+        summary: 'Many peripheral misses recorded. Repeat carefully, and consult an eye-care specialist for formal perimetry if repeatable.',
+        referenceRange: 'Screening ref: ≥ 88% seen',
+        caveat: s.notes,
+      };
+    }
+
+    case 'motion-rdk': {
+      let tier: RatingTier;
+      let badge: string;
+      let summary: string;
+      if (v <= 15) {
+        tier = 'exceptional';
+        badge = 'EXCEPTIONAL';
+        summary = 'High dorsal-stream motion coherence sensitivity.';
+      } else if (v <= 30) {
+        tier = 'good';
+        badge = 'STRONG';
+        summary = 'Sharp motion direction discrimination across noisy dots.';
+      } else if (v <= 50) {
+        tier = 'typical';
+        badge = 'FAIR';
+        summary = 'Typical baseline; steady training often improves coherence thresholds.';
+      } else if (v <= 70) {
+        tier = 'below';
+        badge = 'BELOW REF';
+        summary = 'Higher coherence needed — verify screen refresh smoothness and viewing distance.';
+      } else {
+        tier = 'flagged';
+        badge = 'REVIEW';
+        summary = 'High motion threshold; retry at a steadier pace or lower dot speed.';
+      }
+      return {
+        tier,
+        badge,
+        headline: `${v.toFixed(1)}% coherence threshold`,
+        summary,
+        referenceRange: 'Target ref: ≤ 30% coherence',
+        caveat: trials !== undefined && trials < 5 ? `Only ${trials} trial(s) logged.` : undefined,
+      };
+    }
+
     default:
       return {
         tier: 'info',
@@ -554,9 +640,11 @@ function lowerIsBetterForMode(mode: ModeId): boolean | null {
     case 'accommodative':
     case 'amsler':
     case 'vernier':
+    case 'motion-rdk':
       return true;
     case 'contrast':
     case 'color-vision':
+    case 'perimetry':
     case 'saccades':
     case 'peripheral':
     case 'crowding':
@@ -583,6 +671,8 @@ function minDeltaForTrend(mode: ModeId): number {
       return 1;
     case 'vernier':
       return 0.25;
+    case 'motion-rdk':
+      return 4;
     default:
       return 5;
   }
@@ -595,6 +685,7 @@ function formatDelta(mode: ModeId, diff: number): string {
   if (mode === 'accommodative') return `${sign}${(diff / 1000).toFixed(2)}s`;
   if (mode === 'amsler') return `${sign}${Math.round(diff)}`;
   if (mode === 'vernier') return `${sign}${diff.toFixed(2)}′`;
+  if (mode === 'motion-rdk') return `${sign}${diff.toFixed(1)}%`;
   return `${sign}${Math.round(diff)}%`;
 }
 
@@ -723,19 +814,24 @@ export function analyzeProfile(sessions: SessionRecord[]): ProfileAnalysis {
   const acuityOS = latestFor('acuity', 'OS');
   if (acuityOD && acuityOS) {
     const diff = Math.abs(acuityOD.primaryMetricValue - acuityOS.primaryMetricValue);
+    const lensMismatch = (acuityOD.lens ?? 'uncorrected') !== (acuityOS.lens ?? 'uncorrected');
     const flagged = diff >= 0.2;
     asymmetry.push({
       mode: 'acuity',
       title: 'Acuity (OD vs OS)',
-      odDisplay: acuityOD.primaryMetricDisplay,
-      osDisplay: acuityOS.primaryMetricDisplay,
+      odDisplay: `${acuityOD.primaryMetricDisplay}${acuityOD.lens ? ` [${acuityOD.lens}]` : ''}`,
+      osDisplay: `${acuityOS.primaryMetricDisplay}${acuityOS.lens ? ` [${acuityOS.lens}]` : ''}`,
       deltaText: `${diff.toFixed(2)} LogMAR`,
       flagged,
-      message: flagged
-        ? 'Noticeable difference (~2+ lines) between right and left eyes — worth confirming with an optometrist.'
-        : 'Right and left eye acuity look balanced.',
+      message: lensMismatch
+        ? `Mixed lens conditions (${acuityOD.lens ?? 'uncorrected'} vs ${acuityOS.lens ?? 'uncorrected'}) — re-test both eyes identically before comparing.`
+        : flagged
+          ? 'Noticeable difference (~2+ lines) between right and left eyes — worth confirming with an optometrist.'
+          : 'Right and left eye acuity look balanced.',
     });
-    if (flagged) {
+    if (lensMismatch) {
+      recommendations.push('OD and OS acuity were saved under different lens settings — re-test with matching lens condition for a valid comparison.');
+    } else if (flagged) {
       recommendations.push(`Inter-eye acuity gap (${diff.toFixed(2)} LogMAR between OD and OS) — consider testing each eye again with proper lighting/glasses.`);
     }
   }
@@ -744,19 +840,24 @@ export function analyzeProfile(sessions: SessionRecord[]): ProfileAnalysis {
   const csOS = latestFor('contrast', 'OS');
   if (csOD && csOS) {
     const diff = Math.abs(csOD.primaryMetricValue - csOS.primaryMetricValue);
+    const lensMismatch = (csOD.lens ?? 'uncorrected') !== (csOS.lens ?? 'uncorrected');
     const flagged = diff >= 0.3;
     asymmetry.push({
       mode: 'contrast',
       title: 'Contrast (OD vs OS)',
-      odDisplay: csOD.primaryMetricDisplay,
-      osDisplay: csOS.primaryMetricDisplay,
+      odDisplay: `${csOD.primaryMetricDisplay}${csOD.lens ? ` [${csOD.lens}]` : ''}`,
+      osDisplay: `${csOS.primaryMetricDisplay}${csOS.lens ? ` [${csOS.lens}]` : ''}`,
       deltaText: `${diff.toFixed(2)} logCS`,
       flagged,
-      message: flagged
-        ? 'Notable contrast gap between right and left eyes (≥ 0.30 logCS).'
-        : 'Right and left eye contrast sensitivity look balanced.',
+      message: lensMismatch
+        ? `Mixed lens conditions (${csOD.lens ?? 'uncorrected'} vs ${csOS.lens ?? 'uncorrected'}) — compare under matching lenses.`
+        : flagged
+          ? 'Notable contrast gap between right and left eyes (≥ 0.30 logCS).'
+          : 'Right and left eye contrast sensitivity look balanced.',
     });
-    if (flagged) {
+    if (lensMismatch) {
+      recommendations.push('OD and OS contrast runs used different lens settings — re-test identically.');
+    } else if (flagged) {
       recommendations.push(`Inter-eye contrast gap (${diff.toFixed(2)} logCS) — re-test OD and OS independently straight-on.`);
     }
   }

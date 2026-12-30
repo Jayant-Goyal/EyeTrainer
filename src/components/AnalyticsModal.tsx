@@ -9,7 +9,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { EyeSide, SessionRecord, UserProfile } from '../types';
+import type { EyeSide, LensCondition, SessionRecord, UserProfile } from '../types';
 import { getModeMeta } from '../lib/catalog';
 import { analyzeProfile, evaluateSession, tierBadgeClass } from '../lib/scoreAnalysis';
 import {
@@ -172,14 +172,15 @@ export const AnalyticsModal: React.FC<Props> = ({
   onClose,
 }) => {
   const [eyeFilter, setEyeFilter] = useState<'ALL' | EyeSide>('ALL');
+  const [lensFilter, setLensFilter] = useState<'ALL' | LensCondition>('ALL');
   const [variantFilter, setVariantFilter] = useState<string>('ALL');
   const [activeTab, setActiveTab] = useState<'analysis' | 'history'>('analysis');
 
-  // Reset variant filter & clear confirmation when switching subject or eye filter
+  // Reset variant filter & clear confirmation when switching subject, eye, or lens filter
   useEffect(() => {
     setVariantFilter('ALL');
     setConfirmClear(false);
-  }, [activeProfileId, eyeFilter]);
+  }, [activeProfileId, eyeFilter, lensFilter]);
   const [newName, setNewName] = useState('');
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -194,9 +195,35 @@ export const AnalyticsModal: React.FC<Props> = ({
   }, [onClose]);
 
   const profileSessions = useMemo(
-    () => sessions.filter((s) => s.profileId === activeProfileId && (eyeFilter === 'ALL' || s.eye === eyeFilter)),
-    [sessions, activeProfileId, eyeFilter]
+    () =>
+      sessions.filter(
+        (s) =>
+          s.profileId === activeProfileId &&
+          (eyeFilter === 'ALL' || s.eye === eyeFilter) &&
+          (lensFilter === 'ALL' || (s.lens ?? 'uncorrected') === lensFilter)
+      ),
+    [sessions, activeProfileId, eyeFilter, lensFilter]
   );
+
+  // 12-week (84-day) monochrome activity heatmap data for the active subject
+  const heatmapDays = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of sessions) {
+      if (s.profileId !== activeProfileId) continue;
+      const d = new Date(s.timestamp);
+      const k = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    const out: { key: string; label: string; count: number }[] = [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    for (let i = 83; i >= 0; i--) {
+      const d = new Date(today.getTime() - i * 86400000);
+      const k = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      out.push({ key: k, label: d.toLocaleDateString(), count: counts.get(k) ?? 0 });
+    }
+    return out;
+  }, [sessions, activeProfileId]);
 
   // Full profile analysis ignores eyeFilter for OD/OS symmetry check when filter is ALL,
   // and scopes per-mode ratings cleanly to the active eye filter.
@@ -409,19 +436,34 @@ export const AnalyticsModal: React.FC<Props> = ({
               <div className="text-3xl font-black font-mono mt-1">{String(totalMinutes).padStart(2, '0')}M</div>
             </div>
             <div className="p-4 border-r border-b border-black dark:border-white">
-              <div className="text-[10px] font-mono uppercase tracking-widest text-neutral-500">Eye Filter</div>
-              <div className="flex gap-1 mt-2">
+              <div className="text-[10px] font-mono uppercase tracking-widest text-neutral-500">Eye / Lens</div>
+              <div className="flex flex-wrap gap-1 mt-1.5">
                 {(['ALL', 'OD', 'OS', 'OU'] as const).map((e) => (
                   <button
                     key={e}
                     onClick={() => setEyeFilter(e)}
-                    className={`px-2 py-0.5 border text-[10px] font-mono font-bold ${
+                    className={`px-1.5 py-0.5 border text-[9px] font-mono font-bold ${
                       eyeFilter === e
                         ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white'
                         : 'border-neutral-400 dark:border-neutral-700'
                     }`}
                   >
                     {e}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-1 mt-1">
+                {([['ALL', 'ALL'], ['uncorrected', 'RAW'], ['glasses', 'GLS'], ['contacts', 'CNT']] as const).map(([v, lbl]) => (
+                  <button
+                    key={v}
+                    onClick={() => setLensFilter(v)}
+                    className={`px-1.5 py-0.5 border text-[9px] font-mono font-bold ${
+                      lensFilter === v
+                        ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white'
+                        : 'border-neutral-400 dark:border-neutral-700'
+                    }`}
+                  >
+                    {lbl}
                   </button>
                 ))}
               </div>
@@ -607,6 +649,55 @@ export const AnalyticsModal: React.FC<Props> = ({
                 </div>
               )}
 
+              {/* 12-Week Monochrome Consistency Heatmap */}
+              <div className="border border-black dark:border-white p-4 space-y-2">
+                <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.2em]">
+                  <span className="font-bold">12-Week Activity Heatmap</span>
+                  <span className="text-neutral-500">0 → 5+ / DAY</span>
+                </div>
+                <div className="grid grid-cols-12 sm:grid-cols-[repeat(28,minmax(0,1fr))] gap-1">
+                  {heatmapDays.map((day) => {
+                    const shade =
+                      day.count === 0
+                        ? 'bg-neutral-100 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-800'
+                        : day.count === 1
+                          ? 'bg-neutral-300 dark:bg-neutral-700'
+                          : day.count === 2
+                            ? 'bg-neutral-500 dark:bg-neutral-500'
+                            : day.count <= 4
+                              ? 'bg-neutral-800 dark:bg-neutral-300'
+                              : 'bg-black dark:bg-white';
+                    return (
+                      <div
+                        key={day.key}
+                        title={`${day.label}: ${day.count} session${day.count === 1 ? '' : 's'}`}
+                        className={`aspect-square w-full ${shade}`}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Personal Best PR Wall */}
+              {analysis.modeAnalyses.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[10px] font-mono font-bold uppercase tracking-[0.25em] text-neutral-500">
+                    Personal Best Wall ({lensFilter === 'ALL' ? 'ALL LENSES' : lensFilter.toUpperCase()})
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 border-t border-l border-black dark:border-white">
+                    {analysis.modeAnalyses
+                      .filter((m) => m.evaluation.tier !== 'info')
+                      .slice(0, 8)
+                      .map((m) => (
+                        <div key={`pr-${m.mode}`} className="p-3 border-r border-b border-black dark:border-white bg-white dark:bg-neutral-950 font-mono">
+                          <div className="text-[9px] uppercase text-neutral-500 truncate">{m.title}</div>
+                          <div className="text-xs font-black mt-0.5 truncate">{m.bestDisplay}</div>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+
               {/* Actionable Takeaways */}
               {analysis.recommendations.length > 0 && (
                 <div className="border border-black dark:border-white p-4 bg-neutral-100 dark:bg-neutral-900 space-y-2">
@@ -703,7 +794,15 @@ export const AnalyticsModal: React.FC<Props> = ({
                                   </div>
                                 )}
                               </td>
-                              <td className="py-2 px-3">[{s.eye}]</td>
+                              <td className="py-2 px-3">
+                                <div>[{s.eye}]</div>
+                                {(s.lens || (s.conditionTags && s.conditionTags.length > 0)) && (
+                                  <div className="text-[9px] text-neutral-500 uppercase">
+                                    {s.lens === 'glasses' ? 'GLS' : s.lens === 'contacts' ? 'CNT' : 'RAW'}
+                                    {s.conditionTags?.length ? ` · ${s.conditionTags.join(',')}` : ''}
+                                  </div>
+                                )}
+                              </td>
                               <td className="py-2 px-3 font-bold">{s.primaryMetricDisplay}</td>
                               <td className="py-2 px-3 whitespace-nowrap">
                                 <span

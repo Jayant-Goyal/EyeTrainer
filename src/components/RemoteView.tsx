@@ -420,11 +420,24 @@ export const RemoteView: React.FC<Props> = ({
               <button
                 key={eye}
                 onClick={() => onSend({ type: 'SET_EYE', eye })}
-                className={`px-2.5 py-1 font-bold ${
+                className={`px-2 py-1 font-bold ${
                   snapshot.eye === eye ? 'bg-white text-black' : 'text-neutral-400'
                 }`}
               >
                 {eye}
+              </button>
+            ))}
+          </div>
+          <div className="inline-flex border border-neutral-700 divide-x divide-neutral-700 text-[9px]">
+            {([['uncorrected', 'RAW'], ['glasses', 'GLS'], ['contacts', 'CNT']] as const).map(([l, lbl]) => (
+              <button
+                key={l}
+                onClick={() => onSend({ type: 'SET_CONDITION', lens: l })}
+                className={`px-1.5 py-1 font-bold ${
+                  (snapshot.lens ?? 'uncorrected') === l ? 'bg-white text-black' : 'text-neutral-400'
+                }`}
+              >
+                {lbl}
               </button>
             ))}
           </div>
@@ -761,10 +774,46 @@ export const RemoteView: React.FC<Props> = ({
               <button onClick={() => updateSection('astigmatism', { highlightedHour: null })} className="py-3 border border-neutral-600 text-[11px] font-mono font-bold uppercase">
                 All Equal
               </button>
-              <button onClick={() => updateSection('astigmatism', { subMode: 'duochrome' })} className="py-3 bg-white text-black text-[11px] font-mono font-bold uppercase">
-                Duochrome →
+              <button onClick={() => updateSection('astigmatism', { subMode: 'fan' })} className="py-3 bg-white text-black text-[11px] font-mono font-bold uppercase">
+                5° Fan →
               </button>
             </div>
+          </div>
+        ) : prompt?.kind === 'fan' ? (
+          <div className="space-y-4 my-auto">
+            <div className="text-center">
+              <div className="text-xs font-mono font-bold uppercase tracking-wider">5° Astigmatism Fan</div>
+              <div className="text-3xl font-mono font-black mt-1">{snapshot.astigmatism.fanAxisDeg}°</div>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={180}
+              step={5}
+              value={snapshot.astigmatism.fanAxisDeg}
+              onChange={(e) => updateSection('astigmatism', { fanAxisDeg: Number(e.target.value) })}
+              className="opti-slider w-full"
+            />
+            <div className="grid grid-cols-2 border border-white divide-x divide-white">
+              <button onClick={() => updateSection('astigmatism', { fanAxisDeg: Math.max(0, snapshot.astigmatism.fanAxisDeg - 5) })} className="py-4 font-mono font-black text-base">−5°</button>
+              <button onClick={() => updateSection('astigmatism', { fanAxisDeg: Math.min(180, snapshot.astigmatism.fanAxisDeg + 5) })} className="py-4 font-mono font-black text-base">+5°</button>
+            </div>
+            <button onClick={() => updateSection('astigmatism', { subMode: 'duochrome' })} className="w-full py-3 bg-white text-black text-[11px] font-mono font-bold uppercase">
+              Duochrome →
+            </button>
+          </div>
+        ) : prompt?.kind === 'perimetry' ? (
+          <div className="space-y-4 my-auto">
+            <div className="text-center">
+              <div className="text-xs font-mono font-bold uppercase tracking-wider">Visual Field Perimetry</div>
+              <div className="text-[11px] font-mono text-neutral-500">Eyes locked on center + · Tap immediately when a dot flashes</div>
+            </div>
+            <button
+              onClick={() => sendAnswer('seen')}
+              className="w-full h-44 bg-white text-black font-mono font-black text-2xl uppercase tracking-widest active:bg-neutral-300"
+            >
+              SEEN
+            </button>
           </div>
         ) : prompt?.kind === 'duochrome' ? (
           <div className="space-y-4 my-auto">
@@ -1081,7 +1130,7 @@ export const RemoteView: React.FC<Props> = ({
               </button>
             </div>
             <div className="space-y-1">
-              <div className="text-[9px] font-mono uppercase tracking-[0.25em] text-neutral-500 px-1 mb-1">01–08 // Testing</div>
+              <div className="text-[9px] font-mono uppercase tracking-[0.25em] text-neutral-500 px-1 mb-1">01–09 // Testing</div>
               {MODES_CATALOG.filter((m) => m.category === 'test').map((m, i) => (
                 <button
                   key={m.id}
@@ -1095,7 +1144,7 @@ export const RemoteView: React.FC<Props> = ({
               ))}
             </div>
             <div className="space-y-1">
-              <div className="text-[9px] font-mono uppercase tracking-[0.25em] text-neutral-500 px-1 mb-1">09–15 // Training</div>
+              <div className="text-[9px] font-mono uppercase tracking-[0.25em] text-neutral-500 px-1 mb-1">10–17 // Training</div>
               {MODES_CATALOG.filter((m) => m.category === 'train').map((m, i) => (
                 <button
                   key={m.id}
@@ -1104,7 +1153,7 @@ export const RemoteView: React.FC<Props> = ({
                     snapshot?.activeMode === m.id ? 'bg-white text-black border-white font-bold' : 'border-neutral-800 hover:border-white'
                   }`}
                 >
-                  {String(i + 9).padStart(2, '0')} · {m.shortTitle}
+                  {String(i + 10).padStart(2, '0')} · {m.shortTitle}
                 </button>
               ))}
             </div>

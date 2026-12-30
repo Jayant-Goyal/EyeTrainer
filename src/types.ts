@@ -20,7 +20,12 @@ export type ModeId =
   | 'crowding'
   | 'break-coach'
   | 'flash-memory'
-  | 'vernier';
+  | 'vernier'
+  | 'perimetry'
+  | 'motion-rdk';
+
+export type LensCondition = 'uncorrected' | 'glasses' | 'contacts';
+export type ConditionTag = 'fresh' | 'tired' | 'dim';
 
 export type OptotypeSet = 'sloan' | 'tumbling-e' | 'landolt-c' | 'numbers' | 'crowded-sloan' | 'etdrs';
 export type Direction = 'up' | 'down' | 'left' | 'right';
@@ -77,6 +82,7 @@ export interface AcuityConfig {
   countPerRow: number;
   showCrowdingBars: boolean;
   directions8: boolean;
+  motionSpeedDegSec?: number; // 0 = static, 2–30 deg/s Dynamic Visual Acuity
 }
 
 export interface ContrastConfig {
@@ -99,9 +105,10 @@ export interface ColorVisionConfig {
 }
 
 export interface AstigmatismConfig {
-  subMode: 'clock' | 'duochrome';
+  subMode: 'clock' | 'fan' | 'duochrome';
   clockStepDeg: number;
   highlightedHour: number | null;
+  fanAxisDeg: number; // 0..180 in 5-deg increments
   duoLogMAR: number;
 }
 
@@ -160,6 +167,20 @@ export interface VernierConfig {
   gapArcmin: number; // gap between top/bottom or left/right bars
 }
 
+export interface PerimetryConfig {
+  gridSize: 16 | 24;
+  spotContrastPct: number; // 5..100
+  exposureMs: number; // 150..500
+}
+
+export interface MotionRdkConfig {
+  progression: ProgressionMode;
+  coherencePct: number; // 2..100% of dots moving coherently
+  speedDegSec: number; // 2..14 deg/s
+  dotCount: number; // 100..400
+  exposureMs: number; // 0 = continuous, 250..1500 = brief flash
+}
+
 export interface CrowdingConfig {
   mode: 'flanked' | 'span';
   logMAR: number;
@@ -204,6 +225,8 @@ export interface SessionRecord {
   accuracyPct?: number;
   trials?: number;
   distanceMeters: number;
+  lens?: LensCondition;
+  conditionTags?: ConditionTag[];
   details?: Record<string, string | number | boolean>;
   notes?: string;
 }
@@ -216,6 +239,9 @@ export interface AppSettings {
   wakeLockEnabled: boolean;
   examinerMode: boolean;
   activeEye: EyeSide;
+  activeLens: LensCondition;
+  activeTags: ConditionTag[];
+  resumeLastLevel: boolean;
   activeProfileId: string;
   displayMode: 'paired' | 'solo';
   showDisclaimerBanner: boolean;
@@ -229,12 +255,14 @@ export interface PromptDescriptor {
     | 'numbers'
     | 'color-vision'
     | 'clock'
+    | 'fan'
     | 'duochrome'
     | 'reading'
     | 'amsler'
     | 'accommodative'
     | 'gabor'
     | 'vernier'
+    | 'perimetry'
     | 'flash-text'
     | 'stroop'
     | 'legibility'
@@ -278,6 +306,8 @@ export interface PromptDescriptor {
 export interface SyncedStateSnapshot {
   activeMode: ModeId | null;
   eye: EyeSide;
+  lens?: LensCondition;
+  tags?: ConditionTag[];
   calibration: CalibrationData;
   prompt: PromptDescriptor;
   legibility: LegibilityConfig;
@@ -295,6 +325,8 @@ export interface SyncedStateSnapshot {
   breakCoach: BreakCoachConfig;
   flashMemory: FlashMemoryConfig;
   vernier: VernierConfig;
+  perimetry: PerimetryConfig;
+  motionRdk: MotionRdkConfig;
   sessionSummary?: SessionRecord | null;
   distanceTarget?: {
     active: boolean;
@@ -312,6 +344,7 @@ export type PeerMessage =
   | { type: 'STATE_SYNC'; snapshot: SyncedStateSnapshot }
   | { type: 'SET_MODE'; mode: ModeId | null }
   | { type: 'SET_EYE'; eye: EyeSide }
+  | { type: 'SET_CONDITION'; lens: LensCondition; tags?: ConditionTag[] }
   | { type: 'ANSWER'; value: string; source: 'button' | 'swipe' | 'voice' | 'text' | 'examiner' }
   | { type: 'EXAMINER_MARK'; result: 'correct' | 'wrong' | 'skip' }
   | { type: 'CONTROL'; action: 'start' | 'pause' | 'resume' | 'next' | 'prev' | 'reset' | 'finish' | 'step-up' | 'step-down' | 'flip-polarity' | 'speak' | 'fullscreen' | 'clear-amsler' | 'show-distance-target' | 'hide-distance-target' }

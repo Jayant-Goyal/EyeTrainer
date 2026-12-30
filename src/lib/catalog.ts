@@ -476,6 +476,30 @@ export const MODES_CATALOG: ModeMeta[] = [
     recommendedDistanceM: 2.0,
     iconName: 'AlignCenterVertical',
   },
+  {
+    id: 'perimetry',
+    category: 'test',
+    title: 'Visual Field Perimetry & Blind Spot',
+    shortTitle: 'Visual Field',
+    description: 'Interactive 16/24-point peripheral sensitivity mapper that plots missed zones and physiological blind spots.',
+    clinicalNote: 'Test each eye separately while locked strictly on center +. Tap Seen (Space) when a dot flashes.',
+    accent: 'slate',
+    badge: 'Field Map',
+    recommendedDistanceM: 0.45,
+    iconName: 'Target',
+  },
+  {
+    id: 'motion-rdk',
+    category: 'train',
+    title: 'Motion Coherence (RDK)',
+    shortTitle: 'Motion RDK',
+    description: 'Random-dot kinematogram measuring directional motion signal detection down to 2% coherence.',
+    clinicalNote: 'Targets magnocellular / dorsal-stream motion sensitivity using an adaptive 2-down/1-up staircase.',
+    accent: 'slate',
+    badge: 'Coherence %',
+    recommendedDistanceM: 0.8,
+    iconName: 'Move',
+  },
 ];
 
 export const CSF_FREQUENCIES_CPD = [1.5, 3, 6, 12, 18] as const;

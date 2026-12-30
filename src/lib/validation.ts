@@ -1,6 +1,8 @@
 import type {
   CalibrationData,
+  ConditionTag,
   EyeSide,
+  LensCondition,
   ModeCategory,
   ModeId,
   PeerMessage,
@@ -36,7 +38,9 @@ const GABOR_SUBMODES = new Set(['single', 'csf']);
 const VERNIER_ORIENTATIONS = new Set(['vertical', 'horizontal']);
 const PROGRESSIONS = new Set(['adaptive', 'manual']);
 const COLOR_FILTERS = new Set(['all', 'red-green', 'tritan']);
-const ASTIG_SUBMODES = new Set(['clock', 'duochrome']);
+const ASTIG_SUBMODES = new Set(['clock', 'fan', 'duochrome']);
+const LENS_CONDITIONS = new Set<string>(['uncorrected', 'glasses', 'contacts']);
+const CONDITION_TAGS = new Set<string>(['fresh', 'tired', 'dim']);
 const READING_THEMES = new Set(['white', 'sepia', 'dark']);
 const SACCADE_SUBMODES = new Set(['saccade', 'pursuit']);
 const SACCADE_PATTERNS = new Set(['horizontal', 'vertical', 'circle', 'figure8', 'random']);
@@ -139,6 +143,15 @@ export function sanitizeSession(raw: unknown): SessionRecord | null {
   if (accuracyPct !== undefined) record.accuracyPct = Math.round(accuracyPct);
   if (trials !== undefined) record.trials = Math.round(trials);
   if (notes !== undefined && notes.length > 0) record.notes = notes;
+  if (typeof raw.lens === 'string' && LENS_CONDITIONS.has(raw.lens)) {
+    record.lens = raw.lens as LensCondition;
+  }
+  if (Array.isArray(raw.conditionTags)) {
+    const cleanTags = raw.conditionTags.filter(
+      (t): t is ConditionTag => typeof t === 'string' && CONDITION_TAGS.has(t)
+    );
+    if (cleanTags.length > 0) record.conditionTags = [...new Set(cleanTags)];
+  }
   if (isPlainObject(raw.details)) {
     const cleanDetails: Record<string, string | number | boolean> = {};
     for (const [k, val] of Object.entries(raw.details)) {
@@ -187,6 +200,8 @@ const VALID_CONFIG_SECTIONS = new Set([
   'breakCoach',
   'flashMemory',
   'vernier',
+  'perimetry',
+  'motionRdk',
 ]);
 
 export function sanitizeConfigPatch(
@@ -211,6 +226,8 @@ export function sanitizeConfigPatch(
       if (cb !== undefined) safe.showCrowdingBars = cb;
       const d8 = asBool(raw.directions8);
       if (d8 !== undefined) safe.directions8 = d8;
+      const ms = asFiniteNum(raw.motionSpeedDegSec, 0, 30);
+      if (ms !== undefined) safe.motionSpeedDegSec = Number(ms.toFixed(1));
       break;
     }
     case 'contrast': {
@@ -274,6 +291,8 @@ export function sanitizeConfigPatch(
       }
       const dlm = asFiniteNum(raw.duoLogMAR, -0.1, 1.0);
       if (dlm !== undefined) safe.duoLogMAR = Number(dlm.toFixed(1));
+      const fax = asFiniteNum(raw.fanAxisDeg, 0, 180);
+      if (fax !== undefined) safe.fanAxisDeg = Math.round(fax / 5) * 5;
       break;
     }
     case 'nearReading': {
@@ -389,6 +408,27 @@ export function sanitizeConfigPatch(
       if (gap !== undefined) safe.gapArcmin = Number(gap.toFixed(1));
       break;
     }
+    case 'perimetry': {
+      const gs = asFiniteNum(raw.gridSize, 16, 24);
+      if (gs === 16 || gs === 24) safe.gridSize = gs;
+      const sc = asFiniteNum(raw.spotContrastPct, 5, 100);
+      if (sc !== undefined) safe.spotContrastPct = Math.round(sc);
+      const exp = asFiniteNum(raw.exposureMs, 150, 600);
+      if (exp !== undefined) safe.exposureMs = Math.round(exp);
+      break;
+    }
+    case 'motionRdk': {
+      if (typeof raw.progression === 'string' && PROGRESSIONS.has(raw.progression)) safe.progression = raw.progression;
+      const coh = asFiniteNum(raw.coherencePct, 2, 100);
+      if (coh !== undefined) safe.coherencePct = Number(coh.toFixed(1));
+      const spd = asFiniteNum(raw.speedDegSec, 2, 16);
+      if (spd !== undefined) safe.speedDegSec = Number(spd.toFixed(1));
+      const dc = asFiniteNum(raw.dotCount, 80, 400);
+      if (dc !== undefined) safe.dotCount = Math.round(dc);
+      const exp = asFiniteNum(raw.exposureMs, 0, 2000);
+      if (exp !== undefined) safe.exposureMs = Math.round(exp);
+      break;
+    }
   }
   return Object.keys(safe).length > 0 ? safe : null;
 }
@@ -434,6 +474,13 @@ export function validatePeerMessage(raw: unknown): PeerMessage | null {
     case 'SET_EYE':
       if (!isValidEyeSide(raw.eye)) return null;
       return { type: 'SET_EYE', eye: raw.eye };
+    case 'SET_CONDITION': {
+      if (typeof raw.lens !== 'string' || !LENS_CONDITIONS.has(raw.lens)) return null;
+      const tags = Array.isArray(raw.tags)
+        ? [...new Set(raw.tags.filter((t): t is ConditionTag => typeof t === 'string' && CONDITION_TAGS.has(t)))]
+        : undefined;
+      return { type: 'SET_CONDITION', lens: raw.lens as LensCondition, ...(tags ? { tags } : {}) };
+    }
     case 'ANSWER': {
       const val = asStr(raw.value, 64);
       if (val === undefined) return null;
