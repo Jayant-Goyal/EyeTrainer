@@ -69,34 +69,36 @@
   opacity: 0.28;
 }
 
-/* Exposed optical corner registration ticks */
-.corner-ticks {
-  position: relative;
-}
+/* Exposed optical corner registration ticks (layered so fixed/absolute utilities win) */
+@layer components {
+  .corner-ticks {
+    position: relative;
+  }
 
-.corner-ticks::before,
-.corner-ticks::after {
-  content: '';
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  pointer-events: none;
-  border-color: currentColor;
-  opacity: 0.55;
-}
+  .corner-ticks::before,
+  .corner-ticks::after {
+    content: '';
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    pointer-events: none;
+    border-color: currentColor;
+    opacity: 0.55;
+  }
 
-.corner-ticks::before {
-  top: -1px;
-  left: -1px;
-  border-top: 2px solid;
-  border-left: 2px solid;
-}
+  .corner-ticks::before {
+    top: -1px;
+    left: -1px;
+    border-top: 2px solid;
+    border-left: 2px solid;
+  }
 
-.corner-ticks::after {
-  bottom: -1px;
-  right: -1px;
-  border-bottom: 2px solid;
-  border-right: 2px solid;
+  .corner-ticks::after {
+    bottom: -1px;
+    right: -1px;
+    border-bottom: 2px solid;
+    border-right: 2px solid;
+  }
 }
 
 /* Precision Braun/phoropter fader slider */
