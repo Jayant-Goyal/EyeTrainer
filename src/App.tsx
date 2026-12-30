@@ -106,6 +106,12 @@ import { playSound, requestWakeLock, speakText, toggleFullscreen } from './lib/a
 import { QrCodeBox } from './components/QrCodeBox';
 import { CalibrationModal } from './components/CalibrationModal';
 import { AnalyticsModal } from './components/AnalyticsModal';
+import {
+  DISTANCE_TARGET_ASPECT,
+  DistanceTargetOverlay,
+  computeDistanceTargetSize,
+} from './components/DistanceTargetOverlay';
+import { useWindowSize } from './lib/useWindowSize';
 import { RemoteView } from './components/RemoteView';
 import { DisplayModeControls } from './components/DisplayModeControls';
 import {
@@ -173,7 +179,9 @@ export default function App() {
   const [sessions, setSessions] = useState<SessionRecord[]>(() => loadSessions());
 
   const [showCalibration, setShowCalibration] = useState(false);
+  const [showDistanceTarget, setShowDistanceTarget] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
+  const winSize = useWindowSize();
   const [showQrModal, setShowQrModal] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -1270,6 +1278,8 @@ export default function App() {
     else if (action === 'reset') startMode(activeMode);
     else if (action === 'finish') finishAndSaveSession();
     else if (action === 'clear-amsler') setAmsler((p) => ({ ...p, markedCells: [] }));
+    else if (action === 'show-distance-target') setShowDistanceTarget(true);
+    else if (action === 'hide-distance-target') setShowDistanceTarget(false);
     else if (action === 'speak') speakText(prompt.promptLabel, true);
     else if (action === 'fullscreen') toggleFullscreen();
     else if (action === 'flip-polarity') {
@@ -1412,6 +1422,16 @@ export default function App() {
   // Auto-cleanup peer on unmount
   useEffect(() => () => peerRef.current?.cleanup(), []);
 
+  const distanceTargetMeta = useMemo(() => {
+    const sz = computeDistanceTargetSize(winSize.width, winSize.height, calibration.pxPerMm);
+    return {
+      active: showDistanceTarget,
+      widthMm: sz.widthMm,
+      heightMm: sz.heightMm,
+      aspect: DISTANCE_TARGET_ASPECT,
+    };
+  }, [winSize.width, winSize.height, calibration.pxPerMm, showDistanceTarget]);
+
   // Push STATE_SYNC to remote (throttled & skips 1 Hz break timer countdown spam)
   const snapshot: SyncedStateSnapshot = useMemo(
     () => ({
@@ -1433,6 +1453,7 @@ export default function App() {
       crowding,
       breakCoach,
       flashMemory,
+      distanceTarget: distanceTargetMeta,
       updatedAt: Date.now(),
     }),
     [
@@ -1446,6 +1467,7 @@ export default function App() {
       colorVision,
       contrast,
       crowding,
+      distanceTargetMeta,
       flashMemory,
       gabor,
       legibility,
@@ -2334,7 +2356,18 @@ export default function App() {
             saveCalibration(cal);
             showToast('Screen calibration updated!');
           }}
+          onMeasureWithPhone={() => {
+            setShowCalibration(false);
+            setShowDistanceTarget(true);
+          }}
           onClose={() => setShowCalibration(false)}
+        />
+      )}
+      {showDistanceTarget && (
+        <DistanceTargetOverlay
+          calibration={calibration}
+          isLinked={connStatus === 'connected'}
+          onClose={() => setShowDistanceTarget(false)}
         />
       )}
       {showAnalytics && (

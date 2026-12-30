@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Camera,
   CheckCircle2,
   ChevronLeft,
   Eye,
@@ -37,6 +38,8 @@ import type {
 import { FONT_PRESETS, LEGIBILITY_COLOR_PRESETS, MODES_CATALOG, SCRIPT_SAMPLES, SLOAN_LETTERS, getModeMeta } from '../lib/catalog';
 import { ConnectionStatus, normalizeRoomCode } from '../lib/peer';
 import { playSound, triggerHaptic } from '../lib/audio';
+import { PhoneDistanceModal } from './PhoneDistanceModal';
+import { DISTANCE_TARGET_ASPECT } from './DistanceTargetOverlay';
 
 const VOICE_LETTER_MAP: Record<string, string> = {
   SEE: 'C',
@@ -103,11 +106,13 @@ export const RemoteView: React.FC<Props> = ({
   const [codeInput, setCodeInput] = useState(initialCode);
   const [examinerMode, setExaminerMode] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [showDistanceModal, setShowDistanceModal] = useState(false);
   const [textInput, setTextInput] = useState('');
   const [listening, setListening] = useState(false);
   const [visibleFeedback, setVisibleFeedback] = useState<{ correct: boolean; text: string; ts: number } | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const prevTargetActiveRef = useRef(false);
 
   useEffect(() => {
     if (initialCode && connectionStatus === 'idle') {
@@ -136,6 +141,15 @@ export const RemoteView: React.FC<Props> = ({
     const t = window.setTimeout(() => setVisibleFeedback(null), 1800);
     return () => window.clearTimeout(t);
   }, [snapshot?.prompt?.feedback]);
+
+  // Auto-open phone camera rangefinder when Display activates the optical distance target
+  useEffect(() => {
+    const active = Boolean(snapshot?.distanceTarget?.active);
+    if (active && !prevTargetActiveRef.current) {
+      setShowDistanceModal(true);
+    }
+    prevTargetActiveRef.current = active;
+  }, [snapshot?.distanceTarget?.active]);
 
   const sendAnswer = (val: string, source: 'button' | 'swipe' | 'voice' | 'text' = 'button') => {
     triggerHaptic('tap', hapticsEnabled);
@@ -300,6 +314,17 @@ export const RemoteView: React.FC<Props> = ({
         </div>
 
         <div className="flex items-center gap-1">
+          <button
+            onClick={() => {
+              sendControl('show-distance-target');
+              setShowDistanceModal(true);
+            }}
+            className="inline-flex items-center gap-1 px-2 py-2 text-[10px] font-mono font-bold uppercase border border-neutral-700 text-neutral-300 hover:border-white hover:text-white transition"
+            title="Measure viewing distance using phone camera"
+          >
+            <Camera className="w-3.5 h-3.5" />
+            DIST
+          </button>
           <button
             onClick={() => setExaminerMode((v) => !v)}
             className={`inline-flex items-center gap-1 px-2.5 py-2 text-[10px] font-mono font-bold uppercase border transition ${
@@ -857,6 +882,26 @@ export const RemoteView: React.FC<Props> = ({
           </>
         )}
       </div>
+
+      {/* Phone Camera Distance Rangefinder Modal */}
+      {showDistanceModal && (
+        <PhoneDistanceModal
+          targetWidthMm={snapshot?.distanceTarget?.widthMm ?? 210}
+          targetAspect={snapshot?.distanceTarget?.aspect ?? DISTANCE_TARGET_ASPECT}
+          currentDistanceM={snapshot?.calibration.distanceMeters ?? 2.0}
+          onApplyDistance={(meters) => {
+            onSend({ type: 'UPDATE_CALIBRATION', patch: { distanceMeters: meters } });
+            sendControl('hide-distance-target');
+            setShowDistanceModal(false);
+            triggerHaptic('correct', hapticsEnabled);
+            playSound('correct', soundEnabled);
+          }}
+          onClose={() => {
+            sendControl('hide-distance-target');
+            setShowDistanceModal(false);
+          }}
+        />
+      )}
 
       {/* Mode Switcher Drawer */}
       {drawerOpen && (

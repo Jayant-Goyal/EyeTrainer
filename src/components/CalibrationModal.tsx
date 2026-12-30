@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, CreditCard, Monitor, Ruler, Sparkles, X } from 'lucide-react';
+import { Camera, Check, CreditCard, Monitor, Ruler, Sparkles, X } from 'lucide-react';
 import type { CalibrationData } from '../types';
 import {
   CREDIT_CARD_HEIGHT_MM,
@@ -16,9 +16,10 @@ interface Props {
   calibration: CalibrationData;
   onSave: (cal: CalibrationData) => void;
   onClose: () => void;
+  onMeasureWithPhone?: () => void;
 }
 
-export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose }) => {
+export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose, onMeasureWithPhone }) => {
   const [tab, setTab] = useState<'auto' | 'manual' | 'card'>(calibration.method || 'card');
   const [refType, setRefType] = useState<'card' | 'ruler'>('card');
   const minSliderPx = 140;
@@ -378,6 +379,16 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
                 </button>
               ))}
             </div>
+            {onMeasureWithPhone && (
+              <button
+                type="button"
+                onClick={onMeasureWithPhone}
+                className="w-full py-2.5 border border-black dark:border-white bg-neutral-100 dark:bg-neutral-900 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black text-[11px] font-mono font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                Measure Distance With Phone Camera
+              </button>
+            )}
           </div>
 
           {/* Readout Strip */}

@@ -267,6 +267,12 @@ export interface SyncedStateSnapshot {
   breakCoach: BreakCoachConfig;
   flashMemory: FlashMemoryConfig;
   sessionSummary?: SessionRecord | null;
+  distanceTarget?: {
+    active: boolean;
+    widthMm: number;
+    heightMm: number;
+    aspect: number;
+  };
   updatedAt: number;
 }
 
@@ -279,7 +285,7 @@ export type PeerMessage =
   | { type: 'SET_EYE'; eye: EyeSide }
   | { type: 'ANSWER'; value: string; source: 'button' | 'swipe' | 'voice' | 'text' | 'examiner' }
   | { type: 'EXAMINER_MARK'; result: 'correct' | 'wrong' | 'skip' }
-  | { type: 'CONTROL'; action: 'start' | 'pause' | 'resume' | 'next' | 'prev' | 'reset' | 'finish' | 'step-up' | 'step-down' | 'flip-polarity' | 'speak' | 'fullscreen' | 'clear-amsler' }
+  | { type: 'CONTROL'; action: 'start' | 'pause' | 'resume' | 'next' | 'prev' | 'reset' | 'finish' | 'step-up' | 'step-down' | 'flip-polarity' | 'speak' | 'fullscreen' | 'clear-amsler' | 'show-distance-target' | 'hide-distance-target' }
   | { type: 'UPDATE_CONFIG'; section: keyof SyncedStateSnapshot; patch: Record<string, unknown> }
   | { type: 'UPDATE_CALIBRATION'; patch: Partial<CalibrationData> };
 

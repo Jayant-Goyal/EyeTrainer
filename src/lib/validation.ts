@@ -378,6 +378,8 @@ const VALID_CONTROLS = new Set([
   'speak',
   'fullscreen',
   'clear-amsler',
+  'show-distance-target',
+  'hide-distance-target',
 ]);
 
 export function validatePeerMessage(raw: unknown): PeerMessage | null {
