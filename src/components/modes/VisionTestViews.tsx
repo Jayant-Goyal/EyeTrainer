@@ -24,7 +24,8 @@ import {
   recommendedDistanceStep,
   wcagContrastRatio,
 } from '../../lib/calibration';
-import { FONT_PRESETS, ISHIHARA_PLATES, JAEGER_LEVELS, SCRIPT_SAMPLES } from '../../lib/catalog';
+import { FONT_PRESETS, ISHIHARA_PLATES, JAEGER_LEVELS, LEGIBILITY_COLOR_PRESETS, SCRIPT_SAMPLES } from '../../lib/catalog';
+import { CVD_FILTERS, apcaRatingBadge, calcApcaLc } from '../../lib/colorScience';
 import { useWindowSize } from '../../lib/useWindowSize';
 import { formatPrecisionBadge, useDisplayPrecision } from '../../lib/displayPrecision';
 import { LandoltCSvg, LetterOptotype, TumblingESvg } from '../optotypes/OptotypeGlyph';
@@ -233,6 +234,7 @@ export const ContrastDisplayView: React.FC<{
           pair={pair}
           subBitDither={config.subBitDither}
           highPrecision={config.highPrecision}
+          gamma={calibration.gamma ?? 2.2}
         />
       ) : (
         <div className="w-2.5 h-2.5 opacity-40" style={{ backgroundColor: config.inverted ? '#ffffff' : '#000000' }} />
@@ -305,7 +307,11 @@ export const LegibilityDisplayView: React.FC<{
   const fg = config.polarity === 'inverted' ? config.bgColor : config.fgColor;
   const bg = config.polarity === 'inverted' ? config.fgColor : config.bgColor;
   const contrastRatio = wcagContrastRatio(fg, bg);
+  const lc = calcApcaLc(fg, bg);
+  const apca = apcaRatingBadge(lc);
   const physMm = config.fontSizePx / calibration.pxPerMm;
+  const cvd = CVD_FILTERS[config.cvdMode] ?? CVD_FILTERS.normal;
+  const cvdFilterId = 'opti-cvd-filter';
 
   const wcagBadge =
     contrastRatio >= 7
@@ -316,32 +322,119 @@ export const LegibilityDisplayView: React.FC<{
           ? { label: 'AA LG', cls: 'bg-neutral-400 text-black' }
           : { label: 'LOW', cls: 'border border-dashed border-black text-black' };
 
+  const matrixPairs = [
+    { label: 'Custom Active', fg, bg },
+    ...LEGIBILITY_COLOR_PRESETS.filter((p) => !(p.fg === fg && p.bg === bg)).slice(0, 5),
+  ];
+
+  const [noiseTick, setNoiseTick] = useState(0);
+  useEffect(() => {
+    if (config.noisePct <= 0) return;
+    const iv = window.setInterval(() => setNoiseTick((t) => (t + 1) % 9999), 110);
+    return () => window.clearInterval(iv);
+  }, [config.noisePct]);
+
+  const glareAlpha = Math.max(0, Math.min(1, config.glarePct / 100));
+  const noiseAlpha = Math.max(0, Math.min(0.8, (config.noisePct / 100) * 0.55));
+  const filterStyle = cvd.matrix ? `url(#${cvdFilterId})` : undefined;
+
   return (
     <div
       className="flex flex-col w-full h-full relative transition-colors duration-200 overflow-hidden"
       style={{ backgroundColor: bg }}
     >
-      <div className="flex-1 overflow-auto flex items-center justify-center px-8 sm:px-14 py-12 pb-20">
+      {/* Hidden SVG color-matrix definition for live CVD simulation */}
+      {cvd.matrix && (
+        <svg className="absolute w-0 h-0 pointer-events-none" aria-hidden="true">
+          <defs>
+            <filter id={cvdFilterId}>
+              <feColorMatrix type="matrix" values={cvd.matrix} />
+            </filter>
+          </defs>
+        </svg>
+      )}
+
+      {/* Optional animated background grain noise */}
+      {noiseAlpha > 0 && (
         <div
-          dir={scriptMeta.dir}
-          className={`${preset.className} max-w-5xl w-full break-words transition-all duration-150`}
+          className="pointer-events-none absolute inset-0"
           style={{
-            color: fg,
-            fontSize: `${config.fontSizePx}px`,
-            fontWeight: config.fontWeight,
-            letterSpacing: `${config.letterSpacingEm}em`,
-            lineHeight: config.lineHeight,
-            textAlign: config.align,
-            textTransform: config.uppercase ? 'uppercase' : 'none',
-            filter: config.blurPx > 0 ? `blur(${config.blurPx}px)` : 'none',
+            opacity: noiseAlpha,
+            backgroundImage: `repeating-radial-gradient(circle at ${(noiseTick * 37) % 100}% ${(noiseTick * 53) % 100}%, #000000 0, #ffffff 2px, transparent 4px)`,
+            backgroundSize: '18px 18px',
           }}
-        >
-          {config.text || 'Type custom text from your remote or control panel'}
-        </div>
+        />
+      )}
+
+      {/* Optional glare halo ring */}
+      {glareAlpha > 0 && (
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background: `radial-gradient(circle at 50% 50%, rgba(255,255,255,${(glareAlpha * 0.15).toFixed(2)}) 10%, rgba(255,255,255,${(glareAlpha * 0.92).toFixed(2)}) 34%, transparent 70%)`,
+          }}
+        />
+      )}
+
+      <div
+        className="relative z-10 flex-1 overflow-auto flex items-center justify-center px-6 sm:px-12 py-10 pb-20"
+        style={{ filter: filterStyle }}
+      >
+        {config.matrixView ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 w-full max-w-5xl">
+            {matrixPairs.map((mp, idx) => {
+              const mpWcag = wcagContrastRatio(mp.fg, mp.bg);
+              const mpLc = calcApcaLc(mp.fg, mp.bg);
+              const mpBadge = apcaRatingBadge(mpLc);
+              return (
+                <div
+                  key={`${mp.label}-${idx}`}
+                  className="border-2 border-black p-4 flex flex-col justify-between gap-3 min-h-[150px]"
+                  style={{ backgroundColor: mp.bg, color: mp.fg }}
+                >
+                  <div
+                    dir={scriptMeta.dir}
+                    className={`${preset.className} break-words line-clamp-3`}
+                    style={{
+                      fontSize: `${Math.max(14, Math.min(34, config.fontSizePx * 0.55))}px`,
+                      fontWeight: config.fontWeight,
+                      letterSpacing: `${config.letterSpacingEm}em`,
+                      textTransform: config.uppercase ? 'uppercase' : 'none',
+                      filter: config.blurPx > 0 ? `blur(${config.blurPx}px)` : 'none',
+                    }}
+                  >
+                    {config.text || 'Sample Legibility Text'}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-1 bg-white text-black px-2 py-1 border border-black text-[10px] font-mono">
+                    <span className="font-bold uppercase truncate max-w-[110px]">{mp.label}</span>
+                    <span>W {mpWcag.toFixed(1)}:1 · Lc {Math.round(Math.abs(mpLc))} ({mpBadge.label.replace('LC ', '')})</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div
+            dir={scriptMeta.dir}
+            className={`${preset.className} max-w-5xl w-full break-words transition-all duration-150`}
+            style={{
+              color: fg,
+              fontSize: `${config.fontSizePx}px`,
+              fontWeight: config.fontWeight,
+              letterSpacing: `${config.letterSpacingEm}em`,
+              lineHeight: config.lineHeight,
+              textAlign: config.align,
+              textTransform: config.uppercase ? 'uppercase' : 'none',
+              filter: config.blurPx > 0 ? `blur(${config.blurPx}px)` : 'none',
+            }}
+          >
+            {config.text || 'Type custom text from your remote or control panel'}
+          </div>
+        )}
       </div>
 
       {config.showBaselineInfo && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-2.5 px-4 py-1.5 bg-white text-black border border-black text-[11px] font-mono max-w-[95%]">
+        <div className="z-20 absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 bg-white text-black border border-black text-[11px] font-mono max-w-[95%]">
           <span className="uppercase">{preset.label}</span>
           <span>/</span>
           <span>{config.fontSizePx}PX ({physMm.toFixed(1)}MM)</span>
@@ -350,7 +443,19 @@ export const LegibilityDisplayView: React.FC<{
           <span className={`px-1.5 py-0.5 text-[10px] font-bold ${wcagBadge.cls}`}>
             {wcagBadge.label}
           </span>
+          <span>/</span>
+          <span>APCA <strong>Lc {Math.round(lc)}</strong> ({apca.label})</span>
+          {config.cvdMode !== 'normal' && (
+            <>
+              <span>/</span>
+              <span className="bg-black text-white px-1.5 py-0.5 text-[10px] font-bold">
+                SIM: {cvd.short}
+              </span>
+            </>
+          )}
           {config.blurPx > 0 && <span>/ BLUR {config.blurPx.toFixed(1)}PX</span>}
+          {config.noisePct > 0 && <span>/ NOISE {config.noisePct}%</span>}
+          {config.glarePct > 0 && <span>/ GLARE {config.glarePct}%</span>}
         </div>
       )}
     </div>

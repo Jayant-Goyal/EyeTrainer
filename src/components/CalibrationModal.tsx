@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Camera, Check, CreditCard, Monitor, Ruler, Sparkles, X } from 'lucide-react';
-import type { CalibrationData } from '../types';
+import type { CalibrationData, PanelType } from '../types';
 import {
   CREDIT_CARD_HEIGHT_MM,
   CREDIT_CARD_WIDTH_MM,
@@ -23,6 +23,8 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
   const [tab, setTab] = useState<'auto' | 'manual' | 'card' | 'gamma'>(calibration.method || 'card');
   const [refType, setRefType] = useState<'card' | 'ruler'>('card');
   const [gammaVal, setGammaVal] = useState<number>(calibration.gamma ?? 2.2);
+  const [panelType, setPanelType] = useState<PanelType>(calibration.panelType ?? 'auto');
+  const [pedestalPct, setPedestalPct] = useState<number>(calibration.perimetryPedestalPct ?? 0);
   const [checks, setChecks] = useState<Record<string, boolean>>({
     nightShift: false,
     brightness: false,
@@ -64,7 +66,7 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
 
   const handleApplyAuto = () => {
     const auto = estimateAutoCalibration();
-    onSave({ ...auto, distanceMeters: distanceM, gamma: gammaVal });
+    onSave({ ...auto, distanceMeters: distanceM, gamma: gammaVal, panelType, perimetryPedestalPct: pedestalPct });
     onClose();
   };
 
@@ -73,6 +75,8 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
       ...calibration,
       distanceMeters: distanceM,
       gamma: Number(gammaVal.toFixed(2)),
+      panelType,
+      perimetryPedestalPct: pedestalPct,
       updatedAt: Date.now(),
     });
     onClose();
@@ -88,6 +92,8 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
       diagonalInches: Number(diagInches.toFixed(2)),
       distanceMeters: distanceM,
       gamma: gammaVal,
+      panelType,
+      perimetryPedestalPct: pedestalPct,
       screenWidthPx: window.screen.width,
       screenHeightPx: window.screen.height,
       devicePixelRatio: window.devicePixelRatio || 1,
@@ -112,6 +118,8 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
       diagonalInches: Number(estDiag.toFixed(1)),
       distanceMeters: distanceM,
       gamma: gammaVal,
+      panelType,
+      perimetryPedestalPct: pedestalPct,
       screenWidthPx: window.screen.width,
       screenHeightPx: window.screen.height,
       devicePixelRatio: window.devicePixelRatio || 1,
@@ -409,6 +417,54 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
                   >
                     Reset 2.2
                   </button>
+                </div>
+              </div>
+
+              <div className="border border-black dark:border-white p-4 space-y-3 text-xs font-mono">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold uppercase tracking-wider">Display Panel Profile</span>
+                  <span className="text-[10px] text-neutral-500">Logged per session</span>
+                </div>
+                <div className="grid grid-cols-4 border border-black dark:border-white divide-x divide-black dark:divide-white text-[10px] font-bold">
+                  {([
+                    ['auto', 'AUTO'],
+                    ['lcd', 'LCD'],
+                    ['oled', 'OLED'],
+                    ['hdr', 'HDR'],
+                  ] as [PanelType, string][]).map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => {
+                        setPanelType(val);
+                        if (val === 'oled' && pedestalPct === 0) setPedestalPct(4);
+                        if (val === 'lcd' && pedestalPct === 4) setPedestalPct(0);
+                      }}
+                      className={`py-2 uppercase transition ${
+                        panelType === val ? 'bg-black text-white dark:bg-white dark:text-black' : ''
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="uppercase text-neutral-500">Perimetry Black Pedestal (OLED Crush Guard)</span>
+                    <strong>+{pedestalPct}%</strong>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={12}
+                    step={1}
+                    value={pedestalPct}
+                    onChange={(e) => setPedestalPct(Number(e.target.value))}
+                    className="opti-slider w-full"
+                  />
+                  <div className="text-[10px] text-neutral-500">
+                    Raises Perimetry background off pure #000000 so dim dots do not crush/smear on OLED panels.
+                  </div>
                 </div>
               </div>
 

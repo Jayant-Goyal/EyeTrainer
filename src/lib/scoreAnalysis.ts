@@ -621,6 +621,111 @@ export function evaluateSession(s: SessionRecord): SessionEvaluation {
       };
     }
 
+    case 'chromatic': {
+      let tier: RatingTier;
+      let badge: string;
+      let summary: string;
+      if (v <= 0.04) {
+        tier = 'exceptional';
+        badge = 'EXCEPTIONAL';
+        summary = 'Ultra-fine chromatic discrimination (very low OKLab ΔE).';
+      } else if (v <= 0.09) {
+        tier = 'good';
+        badge = 'STRONG';
+        summary = 'Strong text-on-color discrimination across the tested axis.';
+      } else if (v <= 0.16) {
+        tier = 'typical';
+        badge = 'FAIR';
+        summary = 'Comfortable color-contrast sensitivity; monitor calibration strongly affects subtle ΔE.';
+      } else if (v <= 0.28) {
+        tier = 'below';
+        badge = 'BELOW REF';
+        summary = 'Elevated chromatic ΔE needed — check Night Shift / True Tone and screen color gamut.';
+      } else {
+        tier = 'flagged';
+        badge = 'REVIEW';
+        summary = 'High chromatic threshold on this pair. Verify color filters and re-test straight-on.';
+      }
+      return {
+        tier,
+        badge,
+        headline: `ΔE ${v.toFixed(3)} OKLab threshold`,
+        summary,
+        referenceRange: 'Target ref: ΔE ≤ 0.09 OKLab',
+        caveat: trials !== undefined && trials < 5 ? `Only ${trials} trial(s) logged.` : undefined,
+      };
+    }
+
+    case 'glare': {
+      let tier: RatingTier;
+      let badge: string;
+      let summary: string;
+      if (v >= 2.0) {
+        tier = 'exceptional';
+        badge = 'EXCEPTIONAL';
+        summary = 'Outstanding glare resistance — minimal contrast loss next to bright halation.';
+      } else if (v >= 1.65) {
+        tier = 'good';
+        badge = 'STRONG';
+        summary = 'Solid contrast retention under simulated headlight/ring glare.';
+      } else if (v >= 1.3) {
+        tier = 'typical';
+        badge = 'FAIR';
+        summary = 'Moderate glare drop — common on bright screens or with light corneal/lens scatter.';
+      } else if (v >= 0.95) {
+        tier = 'below';
+        badge = 'BELOW REF';
+        summary = 'Noticeable disability glare sensitivity — clean glasses/screen and re-test in even ambient light.';
+      } else {
+        tier = 'flagged';
+        badge = 'REVIEW';
+        summary = 'Significant contrast loss under glare. Consider discussing night-driving glare with an optometrist.';
+      }
+      return {
+        tier,
+        badge,
+        headline: `${v.toFixed(2)} logCS under glare`,
+        summary,
+        referenceRange: 'Ref under glare: ≥ 1.65 logCS',
+        caveat: trials !== undefined && trials < 5 ? `Only ${trials} trial(s) logged.` : undefined,
+      };
+    }
+
+    case 'reading-speed': {
+      let tier: RatingTier;
+      let badge: string;
+      let summary: string;
+      if (v >= 280) {
+        tier = 'exceptional';
+        badge = 'EXCEPTIONAL';
+        summary = 'Very rapid fluent reading on this font + color combination.';
+      } else if (v >= 200) {
+        tier = 'good';
+        badge = 'STRONG';
+        summary = 'Strong adult reading speed benchmark.';
+      } else if (v >= 140) {
+        tier = 'typical';
+        badge = 'FAIR';
+        summary = 'Comfortable reading pace; compare fonts & colors in Analytics to find your fastest pair.';
+      } else if (v >= 90) {
+        tier = 'below';
+        badge = 'BELOW REF';
+        summary = 'Slower reading speed — try larger text, higher APCA contrast, or Atkinson/Lexend.';
+      } else {
+        tier = 'flagged';
+        badge = 'REVIEW';
+        summary = 'Very slow reading speed on this pairing — check contrast ratio and text size.';
+      }
+      return {
+        tier,
+        badge,
+        headline: `${Math.round(v)} WPM`,
+        summary,
+        referenceRange: 'Fluent adult ref: 200–280 WPM',
+        caveat: acc !== undefined && acc < 100 ? 'Comprehension answer missed — prioritize accuracy alongside speed.' : undefined,
+      };
+    }
+
     default:
       return {
         tier: 'info',
@@ -641,8 +746,11 @@ function lowerIsBetterForMode(mode: ModeId): boolean | null {
     case 'amsler':
     case 'vernier':
     case 'motion-rdk':
+    case 'chromatic':
       return true;
     case 'contrast':
+    case 'glare':
+    case 'reading-speed':
     case 'color-vision':
     case 'perimetry':
     case 'saccades':
@@ -673,6 +781,12 @@ function minDeltaForTrend(mode: ModeId): number {
       return 0.25;
     case 'motion-rdk':
       return 4;
+    case 'chromatic':
+      return 0.02;
+    case 'glare':
+      return 0.15;
+    case 'reading-speed':
+      return 15;
     default:
       return 5;
   }
@@ -686,6 +800,9 @@ function formatDelta(mode: ModeId, diff: number): string {
   if (mode === 'amsler') return `${sign}${Math.round(diff)}`;
   if (mode === 'vernier') return `${sign}${diff.toFixed(2)}′`;
   if (mode === 'motion-rdk') return `${sign}${diff.toFixed(1)}%`;
+  if (mode === 'chromatic') return `${sign}${diff.toFixed(3)} ΔE`;
+  if (mode === 'glare') return `${sign}${diff.toFixed(2)} logCS`;
+  if (mode === 'reading-speed') return `${sign}${Math.round(diff)} WPM`;
   return `${sign}${Math.round(diff)}%`;
 }
 
@@ -860,6 +977,12 @@ export function analyzeProfile(sessions: SessionRecord[]): ProfileAnalysis {
     } else if (flagged) {
       recommendations.push(`Inter-eye contrast gap (${diff.toFixed(2)} logCS) — re-test OD and OS independently straight-on.`);
     }
+  }
+
+  // Flag mixed OLED vs LCD panels across sessions so users don't misinterpret display hardware differences
+  const explicitPanels = [...new Set(sessions.map((s) => s.panelType).filter((p): p is NonNullable<typeof p> => Boolean(p && p !== 'auto')))];
+  if (explicitPanels.length >= 2) {
+    caveats.push(`History mixes multiple panel types (${explicitPanels.map((p) => p.toUpperCase()).join(', ')}) — compare contrast, ΔE & glare scores strictly on the same screen.`);
   }
 
   // Actionable recommendations

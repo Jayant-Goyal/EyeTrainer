@@ -22,7 +22,13 @@ export type ModeId =
   | 'flash-memory'
   | 'vernier'
   | 'perimetry'
-  | 'motion-rdk';
+  | 'motion-rdk'
+  | 'chromatic'
+  | 'glare'
+  | 'reading-speed';
+
+export type PanelType = 'auto' | 'lcd' | 'oled' | 'hdr';
+export type CvdMode = 'normal' | 'protan' | 'deutan' | 'tritan' | 'mono';
 
 export type LensCondition = 'uncorrected' | 'glasses' | 'contacts';
 export type ConditionTag = 'fresh' | 'tired' | 'dim';
@@ -55,6 +61,8 @@ export interface CalibrationData {
   devicePixelRatio: number;
   detectedLabel: string;
   gamma?: number; // measured display gamma (default 2.2)
+  panelType?: PanelType;
+  perimetryPedestalPct?: number; // 0..12% raised black floor for OLED near-black crush protection
   updatedAt: number;
 }
 
@@ -73,6 +81,42 @@ export interface LegibilityConfig {
   align: 'center' | 'left' | 'right';
   polarity: 'normal' | 'inverted';
   showBaselineInfo: boolean;
+  cvdMode: CvdMode;
+  matrixView: boolean;
+  noisePct: number;
+  glarePct: number;
+}
+
+export interface ChromaticConfig {
+  subMode: 'staircase' | 'isoluminant' | 'preset';
+  presetId: string;
+  fgColor: string;
+  bgColor: string;
+  optotypeSet: 'sloan' | 'tumbling-e' | 'numbers';
+  logMAR: number;
+  deltaE: number; // OKLab ΔE (0.005..0.55)
+  luminanceNoise: boolean;
+  progression: ProgressionMode;
+}
+
+export interface GlareConfig {
+  progression: ProgressionMode;
+  logCS: number;
+  letterLogMAR: number;
+  glareIntensityPct: number; // 0..100%
+  glarePattern: 'ring' | 'headlight' | 'scatter';
+  inverted: boolean;
+  highPrecision: boolean;
+}
+
+export interface ReadingSpeedConfig {
+  passageIndex: number;
+  script: ScriptId;
+  fontPreset: FontPresetId;
+  fgColor: string;
+  bgColor: string;
+  fontSizePx: number;
+  customText: string;
 }
 
 export interface AcuityConfig {
@@ -226,6 +270,7 @@ export interface SessionRecord {
   trials?: number;
   distanceMeters: number;
   lens?: LensCondition;
+  panelType?: PanelType;
   conditionTags?: ConditionTag[];
   details?: Record<string, string | number | boolean>;
   notes?: string;
@@ -264,6 +309,7 @@ export interface PromptDescriptor {
     | 'gabor'
     | 'vernier'
     | 'perimetry'
+    | 'reading-speed'
     | 'flash-text'
     | 'stroop'
     | 'legibility'
@@ -328,6 +374,9 @@ export interface SyncedStateSnapshot {
   vernier: VernierConfig;
   perimetry: PerimetryConfig;
   motionRdk: MotionRdkConfig;
+  chromatic: ChromaticConfig;
+  glare: GlareConfig;
+  readingSpeed: ReadingSpeedConfig;
   sessionSummary?: SessionRecord | null;
   distanceTarget?: {
     active: boolean;

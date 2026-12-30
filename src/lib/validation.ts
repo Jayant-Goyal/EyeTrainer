@@ -5,6 +5,7 @@ import type {
   LensCondition,
   ModeCategory,
   ModeId,
+  PanelType,
   PeerMessage,
   SessionRecord,
   SyncedStateSnapshot,
@@ -40,6 +41,11 @@ const PROGRESSIONS = new Set(['adaptive', 'manual']);
 const COLOR_FILTERS = new Set(['all', 'red-green', 'tritan']);
 const ASTIG_SUBMODES = new Set(['clock', 'fan', 'duochrome']);
 const LENS_CONDITIONS = new Set<string>(['uncorrected', 'glasses', 'contacts']);
+const PANEL_TYPES = new Set<string>(['auto', 'lcd', 'oled', 'hdr']);
+const CVD_MODES = new Set<string>(['normal', 'protan', 'deutan', 'tritan', 'mono']);
+const CHROMATIC_SUBMODES = new Set<string>(['staircase', 'isoluminant', 'preset']);
+const CHROMATIC_OPTOTYPES = new Set<string>(['sloan', 'tumbling-e', 'numbers']);
+const GLARE_PATTERNS = new Set<string>(['ring', 'headlight', 'scatter']);
 const CONDITION_TAGS = new Set<string>(['fresh', 'tired', 'dim']);
 const READING_THEMES = new Set(['white', 'sepia', 'dark']);
 const SACCADE_SUBMODES = new Set(['saccade', 'pursuit']);
@@ -146,6 +152,9 @@ export function sanitizeSession(raw: unknown): SessionRecord | null {
   if (typeof raw.lens === 'string' && LENS_CONDITIONS.has(raw.lens)) {
     record.lens = raw.lens as LensCondition;
   }
+  if (typeof raw.panelType === 'string' && PANEL_TYPES.has(raw.panelType)) {
+    record.panelType = raw.panelType as PanelType;
+  }
   if (Array.isArray(raw.conditionTags)) {
     const cleanTags = raw.conditionTags.filter(
       (t): t is ConditionTag => typeof t === 'string' && CONDITION_TAGS.has(t)
@@ -181,6 +190,11 @@ export function sanitizeCalibrationPatch(raw: unknown): Partial<CalibrationData>
   if (label !== undefined) out.detectedLabel = label;
   const gamma = asFiniteNum(raw.gamma, 1.4, 3.0);
   if (gamma !== undefined) out.gamma = Number(gamma.toFixed(2));
+  if (typeof raw.panelType === 'string' && PANEL_TYPES.has(raw.panelType)) {
+    out.panelType = raw.panelType as PanelType;
+  }
+  const ped = asFiniteNum(raw.perimetryPedestalPct, 0, 12);
+  if (ped !== undefined) out.perimetryPedestalPct = Math.round(ped);
   return out;
 }
 
@@ -202,6 +216,9 @@ const VALID_CONFIG_SECTIONS = new Set([
   'vernier',
   'perimetry',
   'motionRdk',
+  'chromatic',
+  'glare',
+  'readingSpeed',
 ]);
 
 export function sanitizeConfigPatch(
@@ -271,6 +288,13 @@ export function sanitizeConfigPatch(
       if (typeof raw.polarity === 'string' && POLARITIES.has(raw.polarity)) safe.polarity = raw.polarity;
       const info = asBool(raw.showBaselineInfo);
       if (info !== undefined) safe.showBaselineInfo = info;
+      if (typeof raw.cvdMode === 'string' && CVD_MODES.has(raw.cvdMode)) safe.cvdMode = raw.cvdMode;
+      const mv = asBool(raw.matrixView);
+      if (mv !== undefined) safe.matrixView = mv;
+      const np = asFiniteNum(raw.noisePct, 0, 100);
+      if (np !== undefined) safe.noisePct = Math.round(np);
+      const gp = asFiniteNum(raw.glarePct, 0, 100);
+      if (gp !== undefined) safe.glarePct = Math.round(gp);
       break;
     }
     case 'colorVision': {
@@ -427,6 +451,50 @@ export function sanitizeConfigPatch(
       if (dc !== undefined) safe.dotCount = Math.round(dc);
       const exp = asFiniteNum(raw.exposureMs, 0, 2000);
       if (exp !== undefined) safe.exposureMs = Math.round(exp);
+      break;
+    }
+    case 'chromatic': {
+      if (typeof raw.subMode === 'string' && CHROMATIC_SUBMODES.has(raw.subMode)) safe.subMode = raw.subMode;
+      const pid = asStr(raw.presetId, 24);
+      if (pid !== undefined) safe.presetId = pid;
+      if (isSafeHexColor(raw.fgColor)) safe.fgColor = raw.fgColor;
+      if (isSafeHexColor(raw.bgColor)) safe.bgColor = raw.bgColor;
+      if (typeof raw.optotypeSet === 'string' && CHROMATIC_OPTOTYPES.has(raw.optotypeSet)) safe.optotypeSet = raw.optotypeSet;
+      const lm = asFiniteNum(raw.logMAR, -0.3, 1.0);
+      if (lm !== undefined) safe.logMAR = Number(lm.toFixed(2));
+      const de = asFiniteNum(raw.deltaE, 0.005, 0.55);
+      if (de !== undefined) safe.deltaE = Number(de.toFixed(3));
+      const ln = asBool(raw.luminanceNoise);
+      if (ln !== undefined) safe.luminanceNoise = ln;
+      if (typeof raw.progression === 'string' && PROGRESSIONS.has(raw.progression)) safe.progression = raw.progression;
+      break;
+    }
+    case 'glare': {
+      if (typeof raw.progression === 'string' && PROGRESSIONS.has(raw.progression)) safe.progression = raw.progression;
+      const lcs = asFiniteNum(raw.logCS, 0, 3.0);
+      if (lcs !== undefined) safe.logCS = Number(lcs.toFixed(2));
+      const llm = asFiniteNum(raw.letterLogMAR, 0.0, 0.9);
+      if (llm !== undefined) safe.letterLogMAR = Number(llm.toFixed(1));
+      const gi = asFiniteNum(raw.glareIntensityPct, 0, 100);
+      if (gi !== undefined) safe.glareIntensityPct = Math.round(gi);
+      if (typeof raw.glarePattern === 'string' && GLARE_PATTERNS.has(raw.glarePattern)) safe.glarePattern = raw.glarePattern;
+      const inv = asBool(raw.inverted);
+      if (inv !== undefined) safe.inverted = inv;
+      const hp = asBool(raw.highPrecision);
+      if (hp !== undefined) safe.highPrecision = hp;
+      break;
+    }
+    case 'readingSpeed': {
+      const pi = asFiniteNum(raw.passageIndex, 0, 10);
+      if (pi !== undefined) safe.passageIndex = Math.round(pi);
+      if (typeof raw.script === 'string' && SCRIPT_IDS.has(raw.script)) safe.script = raw.script;
+      if (typeof raw.fontPreset === 'string' && FONT_IDS.has(raw.fontPreset)) safe.fontPreset = raw.fontPreset;
+      if (isSafeHexColor(raw.fgColor)) safe.fgColor = raw.fgColor;
+      if (isSafeHexColor(raw.bgColor)) safe.bgColor = raw.bgColor;
+      const sz = asFiniteNum(raw.fontSizePx, 10, 64);
+      if (sz !== undefined) safe.fontSizePx = Math.round(sz);
+      const ct = asStr(raw.customText, 2000);
+      if (ct !== undefined) safe.customText = ct;
       break;
     }
   }

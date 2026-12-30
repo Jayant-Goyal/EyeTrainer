@@ -5,12 +5,15 @@ import {
   AmslerConfig,
   AstigmatismConfig,
   BreakCoachConfig,
+  ChromaticConfig,
   ColorVisionConfig,
   ContrastConfig,
   CrowdingConfig,
+  CvdMode,
   FlashMemoryConfig,
   FontPresetId,
   GaborConfig,
+  GlareConfig,
   LegibilityConfig,
   ModeId,
   MotionRdkConfig,
@@ -19,11 +22,13 @@ import {
   PerimetryConfig,
   PeripheralConfig,
   PromptDescriptor,
+  ReadingSpeedConfig,
   SaccadesConfig,
   ScriptId,
   VernierConfig,
 } from '../types';
-import { FONT_PRESETS, JAEGER_LEVELS, LEGIBILITY_COLOR_PRESETS, SCRIPT_SAMPLES, SLOAN_LETTERS } from '../lib/catalog';
+import { FONT_PRESETS, JAEGER_LEVELS, LEGIBILITY_COLOR_PRESETS, SCRIPT_SAMPLES, SLOAN_LETTERS, SPEED_PASSAGES } from '../lib/catalog';
+import { CHROMATIC_PRESETS, CVD_FILTERS } from '../lib/colorScience';
 import { formatPrecisionBadge, useDisplayPrecision } from '../lib/displayPrecision';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CheckCircle2, RotateCcw } from 'lucide-react';
 
@@ -47,8 +52,12 @@ interface Props {
   vernier: VernierConfig;
   perimetry: PerimetryConfig;
   motionRdk: MotionRdkConfig;
+  chromatic: ChromaticConfig;
+  glare: GlareConfig;
+  readingSpeed: ReadingSpeedConfig;
   resumeLastLevel: boolean;
   onToggleResumeLastLevel: () => void;
+  onLaunchChromaticPair?: (fg: string, bg: string) => void;
   onPatch: (section: string, patch: Record<string, unknown>) => void;
   onAnswer: (val: string) => void;
   onReset: () => void;
@@ -86,8 +95,12 @@ export const DisplayModeControls: React.FC<Props> = ({
   vernier,
   perimetry,
   motionRdk,
+  chromatic,
+  glare,
+  readingSpeed,
   resumeLastLevel,
   onToggleResumeLastLevel,
+  onLaunchChromaticPair,
   onPatch,
   onAnswer,
   onReset,
@@ -285,6 +298,8 @@ export const DisplayModeControls: React.FC<Props> = ({
             { label: 'TRACKING', key: 'letterSpacingEm', min: -0.05, max: 0.4, step: 0.01, val: `${legibility.letterSpacingEm.toFixed(2)}EM` },
             { label: 'LEADING', key: 'lineHeight', min: 1.0, max: 2.2, step: 0.05, val: legibility.lineHeight.toFixed(2) },
             { label: 'BLUR', key: 'blurPx', min: 0, max: 8, step: 0.2, val: `${legibility.blurPx.toFixed(1)}PX` },
+            { label: 'NOISE', key: 'noisePct', min: 0, max: 100, step: 5, val: `${legibility.noisePct}%` },
+            { label: 'GLARE HALO', key: 'glarePct', min: 0, max: 100, step: 5, val: `${legibility.glarePct}%` },
           ].map((s) => (
             <div key={s.key}>
               <div className="flex justify-between text-[10px] mb-1">
@@ -296,12 +311,27 @@ export const DisplayModeControls: React.FC<Props> = ({
                 min={s.min}
                 max={s.max}
                 step={s.step}
-                value={legibility[s.key as 'fontSizePx' | 'fontWeight' | 'letterSpacingEm' | 'lineHeight' | 'blurPx']}
+                value={legibility[s.key as 'fontSizePx' | 'fontWeight' | 'letterSpacingEm' | 'lineHeight' | 'blurPx' | 'noisePct' | 'glarePct']}
                 onChange={(e) => onPatch('legibility', { [s.key]: Number(e.target.value) })}
                 className="opti-slider w-full"
               />
             </div>
           ))}
+          <div>
+            <div className="text-[10px] uppercase tracking-widest text-neutral-500 mb-1">CVD Simulator</div>
+            <div className="grid grid-cols-5 border border-black dark:border-white divide-x divide-black dark:divide-white text-[9px] font-bold">
+              {(['normal', 'protan', 'deutan', 'tritan', 'mono'] as CvdMode[]).map((cm) => (
+                <button
+                  key={cm}
+                  onClick={() => onPatch('legibility', { cvdMode: cm })}
+                  title={CVD_FILTERS[cm].label}
+                  className={`py-1.5 ${legibility.cvdMode === cm ? 'bg-black text-white dark:bg-white dark:text-black' : ''}`}
+                >
+                  {CVD_FILTERS[cm].short}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="grid grid-cols-3 gap-1">
             {(['left', 'center', 'right'] as const).map((al) => (
               <button key={al} onClick={() => onPatch('legibility', { align: al })} className={btnToggle(legibility.align === al)}>{al}</button>
@@ -310,7 +340,8 @@ export const DisplayModeControls: React.FC<Props> = ({
           <div className="flex flex-wrap gap-3 text-[10px] uppercase">
             <label className="inline-flex items-center gap-1"><input type="checkbox" checked={legibility.uppercase} onChange={(e) => onPatch('legibility', { uppercase: e.target.checked })} />Caps</label>
             <label className="inline-flex items-center gap-1"><input type="checkbox" checked={legibility.polarity === 'inverted'} onChange={(e) => onPatch('legibility', { polarity: e.target.checked ? 'inverted' : 'normal' })} />Invert</label>
-            <label className="inline-flex items-center gap-1"><input type="checkbox" checked={legibility.showBaselineInfo} onChange={(e) => onPatch('legibility', { showBaselineInfo: e.target.checked })} />WCAG</label>
+            <label className="inline-flex items-center gap-1"><input type="checkbox" checked={legibility.showBaselineInfo} onChange={(e) => onPatch('legibility', { showBaselineInfo: e.target.checked })} />WCAG/APCA</label>
+            <label className="inline-flex items-center gap-1"><input type="checkbox" checked={legibility.matrixView} onChange={(e) => onPatch('legibility', { matrixView: e.target.checked })} />6-Matrix</label>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex items-center justify-between px-2 py-1.5 border border-neutral-400 dark:border-neutral-700 text-[10px]">
@@ -329,6 +360,18 @@ export const DisplayModeControls: React.FC<Props> = ({
               </button>
             ))}
           </div>
+          {onLaunchChromaticPair && (
+            <button
+              onClick={() => {
+                const fg = legibility.polarity === 'inverted' ? legibility.bgColor : legibility.fgColor;
+                const bg = legibility.polarity === 'inverted' ? legibility.fgColor : legibility.bgColor;
+                onLaunchChromaticPair(fg, bg);
+              }}
+              className="w-full py-2.5 bg-black text-white dark:bg-white dark:text-black text-[10px] font-bold uppercase tracking-widest"
+            >
+              Test This Color Pair →
+            </button>
+          )}
         </div>
       )}
 
@@ -732,6 +775,156 @@ export const DisplayModeControls: React.FC<Props> = ({
               <span>{motionRdk.dotCount}</span>
             </div>
             <input type="range" min={100} max={400} step={20} value={motionRdk.dotCount} onChange={(e) => onPatch('motionRdk', { dotCount: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+        </div>
+      )}
+
+      {mode === 'chromatic' && (
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-3 gap-1">
+            {([['staircase', 'ΔE'], ['isoluminant', 'ISO'], ['preset', 'Pairs']] as const).map(([v, lbl]) => (
+              <button key={v} onClick={() => onPatch('chromatic', { subMode: v })} className={btnToggle(chromatic.subMode === v)}>
+                {lbl}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(['adaptive', 'manual'] as const).map((p) => (
+              <button key={p} onClick={() => onPatch('chromatic', { progression: p })} className={btnToggle(chromatic.progression === p)}>
+                {p}
+              </button>
+            ))}
+          </div>
+          <select value={chromatic.optotypeSet} onChange={(e) => onPatch('chromatic', { optotypeSet: e.target.value })} className={inputCls}>
+            <option value="sloan">Sloan Letters</option>
+            <option value="tumbling-e">Tumbling E (4-Way)</option>
+            <option value="numbers">Digits (2–9)</option>
+          </select>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">OKLAB ΔE</span>
+              <span className="font-bold">{chromatic.deltaE.toFixed(3)}</span>
+            </div>
+            <input type="range" min={0.01} max={0.5} step={0.005} value={chromatic.deltaE} onChange={(e) => onPatch('chromatic', { deltaE: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">SIZE (LOGMAR)</span>
+              <span>{chromatic.logMAR.toFixed(1)}</span>
+            </div>
+            <input type="range" min={-0.1} max={1.0} step={0.1} value={chromatic.logMAR} onChange={(e) => onPatch('chromatic', { logMAR: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+          <label className="flex items-center justify-between text-[11px]">
+            <span>Luminance Noise Mask</span>
+            <input type="checkbox" checked={chromatic.luminanceNoise} onChange={(e) => onPatch('chromatic', { luminanceNoise: e.target.checked })} />
+          </label>
+          <div className="grid grid-cols-2 gap-1.5">
+            <label className="flex items-center justify-between px-2 py-1.5 border border-neutral-400 dark:border-neutral-700 text-[10px]">
+              <span>FG</span>
+              <input type="color" value={chromatic.fgColor} onChange={(e) => onPatch('chromatic', { fgColor: e.target.value, presetId: 'custom' })} className="w-6 h-5" />
+            </label>
+            <label className="flex items-center justify-between px-2 py-1.5 border border-neutral-400 dark:border-neutral-700 text-[10px]">
+              <span>BG</span>
+              <input type="color" value={chromatic.bgColor} onChange={(e) => onPatch('chromatic', { bgColor: e.target.value, presetId: 'custom' })} className="w-6 h-5" />
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-1">
+            {CHROMATIC_PRESETS.filter((p) => p.id !== 'custom').map((p) => (
+              <button
+                key={p.id}
+                onClick={() => onPatch('chromatic', { presetId: p.id, fgColor: p.fg, bgColor: p.bg })}
+                className={`px-2 py-1.5 text-[9px] font-bold border ${chromatic.presetId === p.id ? 'border-2 border-black dark:border-white' : 'border-neutral-500'}`}
+                style={{ backgroundColor: p.bg, color: p.fg }}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {mode === 'glare' && (
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-2 gap-1.5">
+            {(['adaptive', 'manual'] as const).map((p) => (
+              <button key={p} onClick={() => onPatch('glare', { progression: p })} className={btnToggle(glare.progression === p)}>
+                {p}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-1">
+            {(['ring', 'headlight', 'scatter'] as const).map((pat) => (
+              <button key={pat} onClick={() => onPatch('glare', { glarePattern: pat })} className={btnToggle(glare.glarePattern === pat)}>
+                {pat}
+              </button>
+            ))}
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">GLARE INTENSITY</span>
+              <span className="font-bold">{glare.glareIntensityPct}%</span>
+            </div>
+            <input type="range" min={0} max={100} step={5} value={glare.glareIntensityPct} onChange={(e) => onPatch('glare', { glareIntensityPct: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">LOGCS</span>
+              <span className="font-bold">{glare.logCS.toFixed(2)}</span>
+            </div>
+            <input type="range" min={0} max={3.0} step={0.15} value={glare.logCS} onChange={(e) => onPatch('glare', { logCS: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">SIZE (LOGMAR)</span>
+              <span>{glare.letterLogMAR.toFixed(1)}</span>
+            </div>
+            <input type="range" min={0.0} max={0.9} step={0.1} value={glare.letterLogMAR} onChange={(e) => onPatch('glare', { letterLogMAR: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+          <label className="flex items-center justify-between text-[11px]">
+            <span>Float16 / HDR (Auto)</span>
+            <input type="checkbox" checked={glare.highPrecision} onChange={(e) => onPatch('glare', { highPrecision: e.target.checked })} />
+          </label>
+          <label className="flex items-center justify-between text-[11px]">
+            <span>Dark Neutral BG</span>
+            <input type="checkbox" checked={glare.inverted} onChange={(e) => onPatch('glare', { inverted: e.target.checked })} />
+          </label>
+        </div>
+      )}
+
+      {mode === 'reading-speed' && (
+        <div className="space-y-3 text-xs">
+          <select value={readingSpeed.passageIndex} onChange={(e) => onPatch('readingSpeed', { passageIndex: Number(e.target.value), customText: '' })} className={inputCls}>
+            {SPEED_PASSAGES.map((p, idx) => <option key={p.id} value={idx}>{idx + 1}. {p.title}</option>)}
+          </select>
+          <select value={readingSpeed.script} onChange={(e) => onPatch('readingSpeed', { script: e.target.value as ScriptId })} className={inputCls}>
+            {Object.values(SCRIPT_SAMPLES).map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+          <select value={readingSpeed.fontPreset} onChange={(e) => onPatch('readingSpeed', { fontPreset: e.target.value as FontPresetId })} className={inputCls}>
+            {FONT_PRESETS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+          </select>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">FONT SIZE</span>
+              <span>{readingSpeed.fontSizePx}PX</span>
+            </div>
+            <input type="range" min={12} max={42} step={1} value={readingSpeed.fontSizePx} onChange={(e) => onPatch('readingSpeed', { fontSizePx: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <label className="flex items-center justify-between px-2 py-1.5 border border-neutral-400 dark:border-neutral-700 text-[10px]">
+              <span>FG</span>
+              <input type="color" value={readingSpeed.fgColor} onChange={(e) => onPatch('readingSpeed', { fgColor: e.target.value })} className="w-6 h-5" />
+            </label>
+            <label className="flex items-center justify-between px-2 py-1.5 border border-neutral-400 dark:border-neutral-700 text-[10px]">
+              <span>BG</span>
+              <input type="color" value={readingSpeed.bgColor} onChange={(e) => onPatch('readingSpeed', { bgColor: e.target.value })} className="w-6 h-5" />
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-1">
+            {LEGIBILITY_COLOR_PRESETS.slice(0, 6).map((p) => (
+              <button key={p.label} onClick={() => onPatch('readingSpeed', { fgColor: p.fg, bgColor: p.bg })} className="px-2 py-1.5 text-[9px] font-bold border border-neutral-500" style={{ backgroundColor: p.bg, color: p.fg }}>
+                {p.label}
+              </button>
+            ))}
           </div>
         </div>
       )}

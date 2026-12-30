@@ -13,6 +13,7 @@ import {
   Crosshair,
   Dumbbell,
   Eye,
+  Gauge,
   Grid3x3,
   Keyboard,
   Maximize,
@@ -46,6 +47,7 @@ import type {
   AstigmatismConfig,
   BreakCoachConfig,
   CalibrationData,
+  ChromaticConfig,
   ColorVisionConfig,
   ConditionTag,
   ContrastConfig,
@@ -55,6 +57,7 @@ import type {
   EyeSide,
   FlashMemoryConfig,
   GaborConfig,
+  GlareConfig,
   LegibilityConfig,
   LensCondition,
   ModeId,
@@ -64,6 +67,7 @@ import type {
   PerimetryConfig,
   PeripheralConfig,
   PromptDescriptor,
+  ReadingSpeedConfig,
   SaccadesConfig,
   SessionRecord,
   SyncedStateSnapshot,
@@ -76,16 +80,19 @@ import {
   DEFAULT_AMSLER,
   DEFAULT_ASTIGMATISM,
   DEFAULT_BREAK_COACH,
+  DEFAULT_CHROMATIC,
   DEFAULT_COLOR_VISION,
   DEFAULT_CONTRAST,
   DEFAULT_CROWDING,
   DEFAULT_FLASH_MEMORY,
   DEFAULT_GABOR,
+  DEFAULT_GLARE,
   DEFAULT_LEGIBILITY,
   DEFAULT_MOTION_RDK,
   DEFAULT_NEAR_READING,
   DEFAULT_PERIMETRY,
   DEFAULT_PERIPHERAL,
+  DEFAULT_READING_SPEED,
   DEFAULT_SACCADES,
   DEFAULT_VERNIER,
 } from './lib/defaults';
@@ -98,7 +105,9 @@ import {
   LOGMAR_STEPS,
   MODES_CATALOG,
   NUMERIC_OPTOTYPES,
+  SCRIPT_SAMPLES,
   SLOAN_LETTERS,
+  SPEED_PASSAGES,
   STROOP_ITEMS,
   getModeMeta,
 } from './lib/catalog';
@@ -113,6 +122,11 @@ import {
 import { computeEtdrsLogMAR, generateEtdrsChart, type EtdrsRow } from './components/optotypes/EtdrsWallChart';
 import { PerimetryDisplayView, generatePerimetryGrid, type PerimetryPoint } from './components/optotypes/PerimetryView';
 import { MotionRdkCanvas } from './components/optotypes/MotionRdkCanvas';
+import {
+  ChromaticDisplayView,
+  GlareDisplayView,
+  ReadingSpeedDisplayView,
+} from './components/modes/AdvancedTestViews';
 import { loadDrillLevel, saveDrillLevel } from './lib/drillMemory';
 import type { CheckupStep } from './components/CheckupModal';
 import {
@@ -198,6 +212,7 @@ const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   AlignCenterVertical,
   Target,
   Move,
+  Gauge,
 };
 
 const DIRS4: Direction[] = ['up', 'down', 'left', 'right'];
@@ -279,6 +294,16 @@ export default function App() {
   const [motionRdk, setMotionRdk] = useState<MotionRdkConfig>(DEFAULT_MOTION_RDK);
   const [rdkDir, setRdkDir] = useState<Direction>('right');
   const [rdkVisible, setRdkVisible] = useState(true);
+  const [chromatic, setChromatic] = useState<ChromaticConfig>(DEFAULT_CHROMATIC);
+  const [chromaticTarget, setChromaticTarget] = useState<string>('H');
+  const [glare, setGlare] = useState<GlareConfig>(DEFAULT_GLARE);
+  const [glareText, setGlareText] = useState<string>('R');
+  const [readingSpeed, setReadingSpeed] = useState<ReadingSpeedConfig>(DEFAULT_READING_SPEED);
+  const [readingPhase, setReadingPhase] = useState<'ready' | 'reading' | 'quiz' | 'done'>('ready');
+  const [readingElapsedMs, setReadingElapsedMs] = useState<number>(0);
+  const [readingWpm, setReadingWpm] = useState<number>(0);
+  const [readingQuizCorrect, setReadingQuizCorrect] = useState<boolean | null>(null);
+  const readingStartRef = useRef<number>(0);
 
   // Perimetry visual field runtime state
   const [perimPoints, setPerimPoints] = useState<PerimetryPoint[]>(() => generatePerimetryGrid(DEFAULT_PERIMETRY.gridSize));
@@ -619,6 +644,26 @@ export default function App() {
       setMotionRdk(nextRdk);
       setRdkDir(pickRandom(DIRS4));
       setRdkVisible(true);
+    } else if (mode === 'chromatic') {
+      const nextChrom = chromatic.progression === 'adaptive' ? { ...chromatic, deltaE: DEFAULT_CHROMATIC.deltaE } : chromatic;
+      setChromatic(nextChrom);
+      setChromaticTarget(
+        nextChrom.optotypeSet === 'tumbling-e'
+          ? pickRandom(DIRS4)
+          : nextChrom.optotypeSet === 'numbers'
+            ? pickRandom(NUMERIC_OPTOTYPES)
+            : pickRandom(SLOAN_LETTERS)
+      );
+    } else if (mode === 'glare') {
+      const nextGlare = glare.progression === 'adaptive' ? { ...glare, logCS: DEFAULT_GLARE.logCS } : glare;
+      setGlare(nextGlare);
+      setGlareText(pickRandom(SLOAN_LETTERS));
+    } else if (mode === 'reading-speed') {
+      setReadingPhase('ready');
+      setReadingElapsedMs(0);
+      setReadingWpm(0);
+      setReadingQuizCorrect(null);
+      readingStartRef.current = 0;
     } else if (mode === 'contrast') {
       const nextContrast =
         contrast.progression === 'adaptive'
@@ -693,6 +738,7 @@ export default function App() {
     acuity,
     breakCoach.exercise,
     breakCoach.workMinutes,
+    chromatic,
     clearPendingFlashes,
     contrast,
     crowding,
@@ -701,6 +747,7 @@ export default function App() {
     generateAcuityStimulus,
     generateContrastStimulus,
     generateSaccadeStimulus,
+    glare,
     motionRdk,
     perimetry.gridSize,
     peripheral,
@@ -827,6 +874,8 @@ export default function App() {
       activeMode === 'gabor' ||
       activeMode === 'vernier' ||
       activeMode === 'motion-rdk' ||
+      activeMode === 'chromatic' ||
+      activeMode === 'glare' ||
       activeMode === 'color-vision' ||
       activeMode === 'peripheral' ||
       activeMode === 'crowding' ||
@@ -913,6 +962,34 @@ export default function App() {
         value = Number(motionRdk.coherencePct.toFixed(1));
         display = `${motionRdk.coherencePct.toFixed(1)}%`;
       }
+    } else if (activeMode === 'chromatic') {
+      if (chromatic.progression === 'adaptive' && stRes) {
+        label = 'OKLab ΔE';
+        value = Number(stRes.threshold.toFixed(3));
+        display = `ΔE ${value.toFixed(3)} (±${stRes.spread.toFixed(3)})`;
+      } else {
+        label = 'OKLab ΔE';
+        value = Number(chromatic.deltaE.toFixed(3));
+        display = `ΔE ${chromatic.deltaE.toFixed(3)}`;
+      }
+    } else if (activeMode === 'glare') {
+      if (glare.progression === 'adaptive' && stRes) {
+        label = 'Glare logCS';
+        value = Number(stRes.threshold.toFixed(2));
+        display = `${value.toFixed(2)} logCS @ ${glare.glareIntensityPct}%`;
+      } else {
+        label = 'Glare logCS';
+        value = Number(glare.logCS.toFixed(2));
+        display = `${glare.logCS.toFixed(2)} logCS @ ${glare.glareIntensityPct}%`;
+      }
+    } else if (activeMode === 'reading-speed') {
+      if (readingWpm <= 0) {
+        showToast('Finish reading a passage before saving.');
+        return;
+      }
+      label = 'WPM';
+      value = readingWpm;
+      display = `${readingWpm} WPM`;
     } else if (activeMode === 'color-vision') {
       const parts: string[] = [];
       if (colorBreakdown.controlWrong > 0) parts.push(`Ctrl:${colorBreakdown.controlWrong} miss`);
@@ -1015,6 +1092,19 @@ export default function App() {
       details.speedDegSec = motionRdk.speedDegSec;
       details.dotCount = motionRdk.dotCount;
       if (staircase.reversals.length > 0) details.reversals = staircase.reversals.length;
+    } else if (activeMode === 'chromatic') {
+      details.variant = `${chromatic.subMode} · ${chromatic.fgColor.toUpperCase()} on ${chromatic.bgColor.toUpperCase()}`;
+      details.fgColor = chromatic.fgColor;
+      details.bgColor = chromatic.bgColor;
+      if (chromatic.luminanceNoise) details.luminanceNoise = true;
+    } else if (activeMode === 'glare') {
+      details.variant = `${glare.glarePattern} · ${glare.glareIntensityPct}%`;
+      details.glarePattern = glare.glarePattern;
+      details.glareIntensityPct = glare.glareIntensityPct;
+    } else if (activeMode === 'reading-speed') {
+      const fLabel = readingSpeed.fontPreset.toUpperCase();
+      details.variant = `${fLabel} · ${readingSpeed.fgColor.toUpperCase()}/${readingSpeed.bgColor.toUpperCase()}`;
+      details.fontPreset = readingSpeed.fontPreset;
     } else if (activeMode === 'saccades') {
       details.variant = saccades.subMode === 'pursuit' ? `Pursuit · ${saccades.pattern}` : 'Saccade Jump';
     } else if (activeMode === 'peripheral') {
@@ -1036,10 +1126,14 @@ export default function App() {
       primaryMetricLabel: label,
       primaryMetricValue: value,
       primaryMetricDisplay: display,
-      accuracyPct: acc,
+      accuracyPct:
+        activeMode === 'reading-speed' && readingQuizCorrect !== null
+          ? readingQuizCorrect ? 100 : 0
+          : acc,
       trials: trialCount > 0 ? trialCount : undefined,
       distanceMeters: calibration.distanceMeters,
       lens: settings.activeLens,
+      panelType: calibration.panelType ?? 'auto',
       ...(settings.activeTags.length > 0 ? { conditionTags: settings.activeTags } : {}),
       ...(Object.keys(details).length > 0 ? { details } : {}),
       ...(notes ? { notes } : {}),
@@ -1131,6 +1225,13 @@ export default function App() {
     bestLogCS,
     bestLogMAR,
     calibration.distanceMeters,
+    calibration.panelType,
+    chromatic.bgColor,
+    chromatic.deltaE,
+    chromatic.fgColor,
+    chromatic.luminanceNoise,
+    chromatic.progression,
+    chromatic.subMode,
     colorBreakdown,
     colorVision.filterType,
     contrast.highPrecision,
@@ -1150,6 +1251,10 @@ export default function App() {
     gabor.progression,
     gabor.sizeDeg,
     gabor.spatialFreqCpd,
+    glare.glareIntensityPct,
+    glare.glarePattern,
+    glare.logCS,
+    glare.progression,
     motionRdk.coherencePct,
     motionRdk.dotCount,
     motionRdk.progression,
@@ -1161,6 +1266,11 @@ export default function App() {
     peripheral.eccentricityPct,
     peripheral.exposureMs,
     peripheral.symbolType,
+    readingQuizCorrect,
+    readingSpeed.bgColor,
+    readingSpeed.fgColor,
+    readingSpeed.fontPreset,
+    readingWpm,
     saccades.pattern,
     saccades.subMode,
     vernier.progression,
@@ -1172,6 +1282,56 @@ export default function App() {
     showToast,
     trialCount,
   ]);
+
+  // Reading speed live timer tick
+  useEffect(() => {
+    if (role !== 'display' || activeMode !== 'reading-speed' || readingPhase !== 'reading') return;
+    const iv = window.setInterval(() => {
+      if (readingStartRef.current > 0) setReadingElapsedMs(Date.now() - readingStartRef.current);
+    }, 100);
+    return () => window.clearInterval(iv);
+  }, [role, activeMode, readingPhase]);
+
+  const startReadingTimer = useCallback(() => {
+    readingStartRef.current = Date.now();
+    setReadingElapsedMs(0);
+    setReadingWpm(0);
+    setReadingQuizCorrect(null);
+    setReadingPhase('reading');
+  }, []);
+
+  const finishReadingTimer = useCallback(() => {
+    const passage = SPEED_PASSAGES[Math.max(0, Math.min(SPEED_PASSAGES.length - 1, readingSpeed.passageIndex))];
+    const usingCustom = readingSpeed.customText.trim().length > 0;
+    const text = usingCustom
+      ? readingSpeed.customText.trim()
+      : readingSpeed.script === 'latin'
+        ? passage.text
+        : SCRIPT_SAMPLES[readingSpeed.script].readingPassage;
+    const words = Math.max(1, text.split(/\s+/).filter(Boolean).length);
+    const ms = Math.max(500, Date.now() - (readingStartRef.current || Date.now()));
+    const wpm = Math.round(words / (ms / 60000));
+    setReadingElapsedMs(ms);
+    setReadingWpm(wpm);
+    if (!usingCustom && readingSpeed.script === 'latin') {
+      setReadingPhase('quiz');
+    } else {
+      setReadingPhase('done');
+      playSound('complete', settings.soundEnabled);
+    }
+  }, [readingSpeed.customText, readingSpeed.passageIndex, readingSpeed.script, settings.soundEnabled]);
+
+  const answerReadingQuiz = useCallback(
+    (idx: number) => {
+      const passage = SPEED_PASSAGES[Math.max(0, Math.min(SPEED_PASSAGES.length - 1, readingSpeed.passageIndex))];
+      const ok = idx === passage.correctIndex;
+      setReadingQuizCorrect(ok);
+      setReadingPhase('done');
+      playSound(ok ? 'correct' : 'wrong', settings.soundEnabled);
+      showToast(ok ? `Comprehension ✓ · ${readingWpm} WPM` : `Comprehension ✕ · ${readingWpm} WPM`);
+    },
+    [readingSpeed.passageIndex, readingWpm, settings.soundEnabled, showToast]
+  );
 
   // Evaluate user answer (from Remote or Solo controls or Examiner)
   const handleAnswer = useCallback(
@@ -1535,6 +1695,89 @@ export default function App() {
           }
         }
         setRdkDir(pickRandom(DIRS4));
+      } else if (activeMode === 'chromatic') {
+        const expected = chromaticTarget.toLowerCase();
+        const ok =
+          forceResult === 'correct'
+            ? true
+            : forceResult === 'wrong' || forceResult === 'skip'
+              ? false
+              : val.replace(/\s+/g, '') === expected;
+        setTrialCount((c) => c + 1);
+        if (ok) {
+          setCorrectCount((c) => c + 1);
+          setStreak((s) => s + 1);
+          playSound('correct', settings.soundEnabled);
+          setFeedback({ correct: true, text: `Correct! (${chromaticTarget.toUpperCase()})`, ts: Date.now() });
+        } else {
+          setStreak(0);
+          playSound('wrong', settings.soundEnabled);
+          setFeedback({ correct: false, text: `Was ${chromaticTarget.toUpperCase()}`, ts: Date.now() });
+        }
+        if (chromatic.progression === 'adaptive') {
+          const step = advanceStaircase(
+            staircase,
+            chromatic.deltaE,
+            ok,
+            (lv) => Math.max(0.01, Number((lv * 0.78).toFixed(3))),
+            (lv) => Math.min(0.5, Number((lv * 1.28).toFixed(3))),
+            { downCount: 2, targetReversals: 6 }
+          );
+          setStaircase(step.state);
+          setChromatic((prev) => ({ ...prev, deltaE: step.nextLevel }));
+          if (step.state.complete && !staircase.complete) {
+            const th = getStaircaseThreshold(step.state, 4);
+            showToast(`Chromatic complete (6 rev)! Avg ΔE ${th ? th.threshold.toFixed(3) : ''} — tap Save.`);
+          }
+        }
+        setChromaticTarget(
+          chromatic.optotypeSet === 'tumbling-e'
+            ? pickRandom(DIRS4)
+            : chromatic.optotypeSet === 'numbers'
+              ? pickRandom(NUMERIC_OPTOTYPES)
+              : pickRandom(SLOAN_LETTERS)
+        );
+      } else if (activeMode === 'glare') {
+        const expected = glareText.toLowerCase();
+        const ok =
+          forceResult === 'correct'
+            ? true
+            : forceResult === 'wrong' || forceResult === 'skip'
+              ? false
+              : val.replace(/\s+/g, '') === expected;
+        setTrialCount((c) => c + 1);
+        if (ok) {
+          setCorrectCount((c) => c + 1);
+          setStreak((s) => s + 1);
+          playSound('correct', settings.soundEnabled);
+          setFeedback({ correct: true, text: `Correct! (${glareText})`, ts: Date.now() });
+        } else {
+          setStreak(0);
+          playSound('wrong', settings.soundEnabled);
+          setFeedback({ correct: false, text: `Was ${glareText}`, ts: Date.now() });
+        }
+        if (glare.progression === 'adaptive') {
+          const step = advanceStaircase(
+            staircase,
+            glare.logCS,
+            ok,
+            (lv) => clamp(Number((lv + 0.15).toFixed(2)), 0, 3.0),
+            (lv) => clamp(Number((lv - 0.15).toFixed(2)), 0, 3.0),
+            { downCount: 2, targetReversals: 6 }
+          );
+          setStaircase(step.state);
+          setGlare((prev) => ({ ...prev, logCS: step.nextLevel }));
+          if (step.state.complete && !staircase.complete) {
+            const th = getStaircaseThreshold(step.state, 4);
+            showToast(`Glare complete (6 rev)! Avg ${th ? th.threshold.toFixed(2) : ''} logCS — tap Save.`);
+          }
+        }
+        setGlareText(pickRandom(SLOAN_LETTERS));
+      } else if (activeMode === 'reading-speed') {
+        if (readingPhase === 'quiz') {
+          const idx = Number(val);
+          if (Number.isInteger(idx) && idx >= 0 && idx < 4) answerReadingQuiz(idx);
+        }
       } else if (activeMode === 'crowding') {
         const expected = (crowding.mode === 'flanked' ? crowdText[1] : crowdText).toLowerCase();
         const ok =
@@ -1612,7 +1855,10 @@ export default function App() {
       acuity.logMAR,
       acuity.progression,
       acuityItems,
+      answerReadingQuiz,
       astigmatism.subMode,
+      chromatic,
+      chromaticTarget,
       colorVision.plateIndex,
       colorVisionDone,
       contrast.logCS,
@@ -1631,11 +1877,14 @@ export default function App() {
       generateAcuityStimulus,
       generateContrastStimulus,
       generateSaccadeStimulus,
+      glare,
+      glareText,
       motionRdk,
       perimComplete,
       periphContent,
       peripheral,
       rdkDir,
+      readingPhase,
       saccadeTarget.dir,
       settings.soundEnabled,
       showToast,
@@ -1669,6 +1918,8 @@ export default function App() {
         activeMode === 'gabor' ||
         activeMode === 'vernier' ||
         activeMode === 'motion-rdk' ||
+        activeMode === 'chromatic' ||
+        activeMode === 'glare' ||
         activeMode === 'accommodative' ||
         activeMode === 'crowding' ||
         (activeMode === 'astigmatism' && (astigmatism.subMode === 'duochrome' || astigmatism.subMode === 'fan')),
@@ -1688,6 +1939,9 @@ export default function App() {
         activeMode === 'gabor' ||
         activeMode === 'vernier' ||
         activeMode === 'motion-rdk' ||
+        activeMode === 'chromatic' ||
+        activeMode === 'glare' ||
+        activeMode === 'reading-speed' ||
         activeMode === 'color-vision' ||
         activeMode === 'saccades' ||
         activeMode === 'peripheral' ||
@@ -1699,7 +1953,9 @@ export default function App() {
         (activeMode === 'contrast' && contrast.progression === 'adaptive') ||
         activeMode === 'gabor' ||
         (activeMode === 'vernier' && vernier.progression === 'adaptive') ||
-        (activeMode === 'motion-rdk' && motionRdk.progression === 'adaptive')
+        (activeMode === 'motion-rdk' && motionRdk.progression === 'adaptive') ||
+        (activeMode === 'chromatic' && chromatic.progression === 'adaptive') ||
+        (activeMode === 'glare' && glare.progression === 'adaptive')
           ? {
               reversals: staircase.reversals.length,
               targetReversals: activeMode === 'gabor' && gabor.subMode === 'csf' ? 4 : 6,
@@ -1822,6 +2078,51 @@ export default function App() {
           answerKey: rdkDir.toUpperCase(),
           currentMetric: `${motionRdk.coherencePct.toFixed(1)}%`,
         };
+      case 'chromatic':
+        return {
+          ...base,
+          kind:
+            chromatic.optotypeSet === 'tumbling-e'
+              ? 'direction4'
+              : chromatic.optotypeSet === 'numbers'
+                ? 'numbers'
+                : 'letters',
+          promptLabel:
+            chromatic.optotypeSet === 'tumbling-e'
+              ? 'Which way does colored E point?'
+              : 'Identify the colored optotype',
+          subLabel: `${chromatic.subMode === 'isoluminant' ? 'Isoluminant' : 'OKLab ΔE'}${chromatic.luminanceNoise ? ' · Lum Noise' : ''}`,
+          choices: chromatic.optotypeSet === 'numbers' ? [...NUMERIC_OPTOTYPES] : [...SLOAN_LETTERS],
+          answerKey: chromaticTarget.toUpperCase(),
+          currentMetric: `ΔE ${chromatic.deltaE.toFixed(3)}`,
+        };
+      case 'glare':
+        return {
+          ...base,
+          kind: 'letters',
+          promptLabel: 'Read letter through glare',
+          subLabel: `${glare.glarePattern.toUpperCase()} glare @ ${glare.glareIntensityPct}%`,
+          answerKey: glareText,
+          currentMetric: `${glare.logCS.toFixed(2)} logCS`,
+        };
+      case 'reading-speed': {
+        const psg = SPEED_PASSAGES[Math.max(0, Math.min(SPEED_PASSAGES.length - 1, readingSpeed.passageIndex))];
+        return {
+          ...base,
+          kind: 'reading-speed',
+          phase: readingPhase === 'reading' ? 'display' : readingPhase === 'quiz' ? 'wait' : 'remote',
+          promptLabel:
+            readingPhase === 'reading'
+              ? 'Tap DONE when finished reading'
+              : readingPhase === 'quiz'
+                ? psg.question
+                : readingPhase === 'done'
+                  ? `${readingWpm} WPM recorded`
+                  : 'Tap START to reveal passage',
+          choices: readingPhase === 'quiz' ? psg.options : undefined,
+          currentMetric: readingWpm > 0 ? `${readingWpm} WPM` : readingPhase.toUpperCase(),
+        };
+      }
       case 'near-reading': {
         const lv = JAEGER_LEVELS[nearReading.jaegerIndex] ?? JAEGER_LEVELS[0];
         return {
@@ -1935,6 +2236,12 @@ export default function App() {
     breakRemSec,
     checkupIdx,
     checkupSteps,
+    chromatic.deltaE,
+    chromatic.luminanceNoise,
+    chromatic.optotypeSet,
+    chromatic.progression,
+    chromatic.subMode,
+    chromaticTarget,
     colorVision.plateIndex,
     colorVisionDone,
     contrast.logCS,
@@ -1954,6 +2261,11 @@ export default function App() {
     gabor.orientationDeg,
     gabor.spatialFreqCpd,
     gabor.subMode,
+    glare.glareIntensityPct,
+    glare.glarePattern,
+    glare.logCS,
+    glare.progression,
+    glareText,
     isPaused,
     legibility.fontSizePx,
     motionRdk.coherencePct,
@@ -1967,6 +2279,9 @@ export default function App() {
     peripheral.exposureMs,
     peripheral.symbolType,
     rdkDir,
+    readingPhase,
+    readingSpeed.passageIndex,
+    readingWpm,
     saccadeTarget.dir,
     saccades.subMode,
     staircase.complete,
@@ -2092,6 +2407,53 @@ export default function App() {
         }
         break;
       }
+      case 'chromatic': {
+        const next = { ...chromatic, ...patch };
+        const variantChanged =
+          ('subMode' in patch && patch.subMode !== chromatic.subMode) ||
+          ('optotypeSet' in patch && patch.optotypeSet !== chromatic.optotypeSet) ||
+          ('progression' in patch && patch.progression !== chromatic.progression) ||
+          ('fgColor' in patch && patch.fgColor !== chromatic.fgColor) ||
+          ('bgColor' in patch && patch.bgColor !== chromatic.bgColor);
+        setChromatic(next);
+        if (variantChanged) {
+          resetRunCounters('Chromatic pair/mode changed — score reset');
+          setChromaticTarget(
+            next.optotypeSet === 'tumbling-e'
+              ? pickRandom(DIRS4)
+              : next.optotypeSet === 'numbers'
+                ? pickRandom(NUMERIC_OPTOTYPES)
+                : pickRandom(SLOAN_LETTERS)
+          );
+        } else if ('deltaE' in patch) {
+          setStaircase(createStaircaseState());
+        }
+        break;
+      }
+      case 'glare': {
+        const next = { ...glare, ...patch };
+        setGlare(next);
+        if (
+          ('progression' in patch && patch.progression !== glare.progression) ||
+          ('glarePattern' in patch && patch.glarePattern !== glare.glarePattern)
+        ) {
+          resetRunCounters('Glare mode changed — score reset');
+        } else if ('logCS' in patch) {
+          setStaircase(createStaircaseState());
+        }
+        break;
+      }
+      case 'readingSpeed': {
+        const next = { ...readingSpeed, ...patch };
+        setReadingSpeed(next);
+        if ('passageIndex' in patch || 'script' in patch || 'customText' in patch) {
+          setReadingPhase('ready');
+          setReadingElapsedMs(0);
+          setReadingWpm(0);
+          setReadingQuizCorrect(null);
+        }
+        break;
+      }
       case 'nearReading':
         setNearReading((p) => ({ ...p, ...patch }));
         break;
@@ -2195,6 +2557,7 @@ export default function App() {
     acuity,
     astigmatism,
     breakCoach,
+    chromatic,
     colorVision,
     contrast,
     crowding,
@@ -2202,9 +2565,11 @@ export default function App() {
     gabor,
     generateAcuityStimulus,
     generateContrastStimulus,
+    glare,
     motionRdk,
     perimetry,
     peripheral,
+    readingSpeed,
     resetRunCounters,
     saccades,
     triggerCrowdingStimulus,
@@ -2239,6 +2604,8 @@ export default function App() {
       else if (activeMode === 'gabor') { setGabor((p) => ({ ...p, contrastPct: clamp(p.contrastPct + 5, 0.1, 100) })); setStaircase(createStaircaseState()); }
       else if (activeMode === 'vernier') { setVernier((p) => ({ ...p, offsetArcmin: clamp(Number((p.offsetArcmin * 1.3).toFixed(2)), 0.05, 15) })); setStaircase(createStaircaseState()); }
       else if (activeMode === 'motion-rdk') { setMotionRdk((p) => ({ ...p, coherencePct: clamp(Number((p.coherencePct * 1.3).toFixed(1)), 2, 100) })); setStaircase(createStaircaseState()); }
+      else if (activeMode === 'chromatic') { setChromatic((p) => ({ ...p, deltaE: clamp(Number((p.deltaE * 1.25).toFixed(3)), 0.01, 0.5) })); setStaircase(createStaircaseState()); }
+      else if (activeMode === 'glare') { setGlare((p) => ({ ...p, logCS: clamp(Number((p.logCS - 0.15).toFixed(2)), 0, 3.0) })); setStaircase(createStaircaseState()); }
       else if (activeMode === 'accommodative') setAccommodative((p) => ({ ...p, logMAR: clamp(Number((p.logMAR + 0.1).toFixed(1)), -0.2, 1.0) }));
       else if (activeMode === 'crowding') setCrowding((p) => ({ ...p, logMAR: clamp(Number((p.logMAR + 0.1).toFixed(1)), -0.3, 1.0) }));
       else if (activeMode === 'astigmatism' && astigmatism.subMode === 'duochrome') setAstigmatism((p) => ({ ...p, duoLogMAR: clamp(Number((p.duoLogMAR + 0.1).toFixed(1)), -0.1, 1.0) }));
@@ -2251,6 +2618,8 @@ export default function App() {
       else if (activeMode === 'gabor') { setGabor((p) => ({ ...p, contrastPct: clamp(Number((p.contrastPct * 0.7).toFixed(2)), 0.1, 100) })); setStaircase(createStaircaseState()); }
       else if (activeMode === 'vernier') { setVernier((p) => ({ ...p, offsetArcmin: clamp(Number((p.offsetArcmin * 0.72).toFixed(2)), 0.05, 15) })); setStaircase(createStaircaseState()); }
       else if (activeMode === 'motion-rdk') { setMotionRdk((p) => ({ ...p, coherencePct: clamp(Number((p.coherencePct * 0.72).toFixed(1)), 2, 100) })); setStaircase(createStaircaseState()); }
+      else if (activeMode === 'chromatic') { setChromatic((p) => ({ ...p, deltaE: clamp(Number((p.deltaE * 0.78).toFixed(3)), 0.01, 0.5) })); setStaircase(createStaircaseState()); }
+      else if (activeMode === 'glare') { setGlare((p) => ({ ...p, logCS: clamp(Number((p.logCS + 0.15).toFixed(2)), 0, 3.0) })); setStaircase(createStaircaseState()); }
       else if (activeMode === 'accommodative') setAccommodative((p) => ({ ...p, logMAR: clamp(Number((p.logMAR - 0.1).toFixed(1)), -0.2, 1.0) }));
       else if (activeMode === 'crowding') setCrowding((p) => ({ ...p, logMAR: clamp(Number((p.logMAR - 0.1).toFixed(1)), -0.3, 1.0) }));
       else if (activeMode === 'astigmatism' && astigmatism.subMode === 'duochrome') setAstigmatism((p) => ({ ...p, duoLogMAR: clamp(Number((p.duoLogMAR - 0.1).toFixed(1)), -0.1, 1.0) }));
@@ -2261,6 +2630,19 @@ export default function App() {
       else if (activeMode === 'gabor') triggerGaborFlash();
       else if (activeMode === 'vernier') setVernierSign(Math.random() < 0.5 ? -1 : 1);
       else if (activeMode === 'motion-rdk') setRdkDir(pickRandom(DIRS4));
+      else if (activeMode === 'chromatic') {
+        setChromaticTarget(
+          chromatic.optotypeSet === 'tumbling-e'
+            ? pickRandom(DIRS4)
+            : chromatic.optotypeSet === 'numbers'
+              ? pickRandom(NUMERIC_OPTOTYPES)
+              : pickRandom(SLOAN_LETTERS)
+        );
+      } else if (activeMode === 'glare') setGlareText(pickRandom(SLOAN_LETTERS));
+      else if (activeMode === 'reading-speed') {
+        if (readingPhase === 'reading') finishReadingTimer();
+        else startReadingTimer();
+      }
       else if (activeMode === 'color-vision') {
         setColorVisionDone(false);
         setColorVision((p) => ({ ...p, plateIndex: (p.plateIndex + 1) % activePlates.length }));
@@ -2297,13 +2679,17 @@ export default function App() {
     activeMode,
     activePlates.length,
     astigmatism.subMode,
+    chromatic.optotypeSet,
     finishAndSaveSession,
+    finishReadingTimer,
     generateAcuityStimulus,
     generateContrastStimulus,
     generateSaccadeStimulus,
     prompt.promptLabel,
+    readingPhase,
     settings.soundEnabled,
     startMode,
+    startReadingTimer,
     triggerCrowdingStimulus,
     triggerFlashMemory,
     triggerGaborFlash,
@@ -2424,6 +2810,9 @@ export default function App() {
       vernier,
       perimetry,
       motionRdk,
+      chromatic,
+      glare,
+      readingSpeed,
       distanceTarget: distanceTargetMeta,
       updatedAt: Date.now(),
     }),
@@ -2435,18 +2824,21 @@ export default function App() {
       astigmatism,
       breakCoach,
       calibration,
+      chromatic,
       colorVision,
       contrast,
       crowding,
       distanceTargetMeta,
       flashMemory,
       gabor,
+      glare,
       legibility,
       motionRdk,
       nearReading,
       perimetry,
       peripheral,
       prompt,
+      readingSpeed,
       saccades,
       settings.activeEye,
       settings.activeLens,
@@ -2710,7 +3102,7 @@ export default function App() {
           <section className="grid grid-cols-1 lg:grid-cols-12 border border-black dark:border-white corner-ticks">
             <div className="lg:col-span-8 p-6 sm:p-10 space-y-6 optical-grid-bg border-b lg:border-b-0 lg:border-r border-black dark:border-white">
               <div className="flex flex-wrap items-center gap-3 text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">
-                <span>+ 17 SPECIMENS</span>
+                <span>+ 20 SPECIMENS</span>
                 <span>/</span>
                 <span>LOGMAR -0.5 → 1.0</span>
                 <span>/</span>
@@ -2788,10 +3180,10 @@ export default function App() {
             </div>
           </section>
 
-          {/* Vision Tests Specimen Ledger (01–09) */}
+          {/* Vision Tests Specimen Ledger (01–12) */}
           <section className="space-y-4">
             <div className="flex items-end justify-between border-b-2 border-black dark:border-white pb-2">
-              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">01–09 // Vision Testing</h2>
+              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">01–12 // Vision Testing</h2>
               <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">Diagnostic Suite</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-black dark:border-white">
@@ -2820,19 +3212,13 @@ export default function App() {
                   </button>
                 );
               })}
-              {/* Empty structural filler plate for crisp 4-col rectangle */}
-              <div className="hidden lg:flex flex-col items-center justify-center p-5 border-r border-b border-black dark:border-white optical-grid-bg text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500 text-center gap-2">
-                <Activity className="w-5 h-5 opacity-40" />
-                <span>Calibration Plate</span>
-                <span>ISO 8596 // 5′ ARC</span>
-              </div>
             </div>
           </section>
 
-          {/* Eye Training Specimen Ledger (10–17) */}
+          {/* Eye Training Specimen Ledger (13–20) */}
           <section className="space-y-4">
             <div className="flex items-end justify-between border-b-2 border-black dark:border-white pb-2">
-              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">10–17 // Eye Training</h2>
+              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">13–20 // Eye Training</h2>
               <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">Perceptual Drills</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-black dark:border-white">
@@ -2849,7 +3235,7 @@ export default function App() {
                   >
                     <div className="flex items-start justify-between w-full">
                       <span className="text-4xl font-mono font-black leading-none tracking-tighter opacity-25 group-hover:opacity-100">
-                        {String(idx + 10).padStart(2, '0')}
+                        {String(idx + 13).padStart(2, '0')}
                       </span>
                       <Icon className="w-4 h-4 opacity-70 group-hover:opacity-100" />
                     </div>
@@ -3315,7 +3701,7 @@ export default function App() {
           <div className="lg:col-span-8 space-y-6">
             <div>
               <div className="text-[11px] font-mono font-bold uppercase tracking-[0.25em] border-b border-black dark:border-white pb-1.5 mb-0">
-                01–09 // Vision Testing
+                01–12 // Vision Testing
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 border-l border-black dark:border-white bg-white dark:bg-neutral-950">
                 {MODES_CATALOG.filter((m) => m.category === 'test').map((m, idx) => {
@@ -3344,7 +3730,7 @@ export default function App() {
             </div>
             <div>
               <div className="text-[11px] font-mono font-bold uppercase tracking-[0.25em] border-b border-black dark:border-white pb-1.5 mb-0">
-                10–17 // Eye Training
+                13–20 // Eye Training
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 border-l border-black dark:border-white bg-white dark:bg-neutral-950">
                 {MODES_CATALOG.filter((m) => m.category === 'train').map((m, idx) => {
@@ -3359,7 +3745,7 @@ export default function App() {
                       className="group text-left p-4 border-r border-b border-black dark:border-white hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition flex flex-col justify-between gap-4 min-h-[112px]"
                     >
                       <div className="flex items-start justify-between">
-                        <span className="text-xl font-mono font-black opacity-30 group-hover:opacity-100">{String(idx + 10).padStart(2, '0')}</span>
+                        <span className="text-xl font-mono font-black opacity-30 group-hover:opacity-100">{String(idx + 13).padStart(2, '0')}</span>
                         <Icon className="w-4 h-4 opacity-70" />
                       </div>
                       <div>
@@ -3458,6 +3844,7 @@ export default function App() {
                 isComplete={perimComplete}
                 testedCount={perimPoints.filter((p) => p.seen !== null).length}
                 seenCount={perimPoints.filter((p) => p.seen === true).length}
+                pedestalPct={calibration.perimetryPedestalPct ?? 0}
                 onSeenClick={() => handleAnswer('seen')}
               />
             )}
@@ -3468,6 +3855,38 @@ export default function App() {
                 direction={rdkDir}
                 visible={rdkVisible}
                 isRunning={!isPaused}
+              />
+            )}
+            {activeMode === 'chromatic' && (
+              <ChromaticDisplayView
+                config={chromatic}
+                calibration={calibration}
+                currentText={chromaticTarget}
+              />
+            )}
+            {activeMode === 'glare' && (
+              <GlareDisplayView
+                config={glare}
+                calibration={calibration}
+                currentText={glareText}
+                onSetDistance={(m) => {
+                  const next = { ...calibration, distanceMeters: m, updatedAt: Date.now() };
+                  setCalibration(next);
+                  saveCalibration(next);
+                  showToast(`Viewing distance set to ${m.toFixed(1)} m`);
+                }}
+              />
+            )}
+            {activeMode === 'reading-speed' && (
+              <ReadingSpeedDisplayView
+                config={readingSpeed}
+                phase={readingPhase}
+                elapsedMs={readingElapsedMs}
+                wpm={readingWpm}
+                quizCorrect={readingQuizCorrect}
+                onStart={startReadingTimer}
+                onFinishRead={finishReadingTimer}
+                onAnswerQuiz={answerReadingQuiz}
               />
             )}
             {activeMode === 'near-reading' && (
@@ -3596,10 +4015,26 @@ export default function App() {
               vernier={vernier}
               perimetry={perimetry}
               motionRdk={motionRdk}
+              chromatic={chromatic}
+              glare={glare}
+              readingSpeed={readingSpeed}
               resumeLastLevel={settings.resumeLastLevel}
               onToggleResumeLastLevel={() =>
                 setSettings((s) => ({ ...s, resumeLastLevel: !s.resumeLastLevel }))
               }
+              onLaunchChromaticPair={(fg, bg) => {
+                setChromatic((prev) => ({
+                  ...prev,
+                  fgColor: fg,
+                  bgColor: bg,
+                  presetId: 'custom',
+                  subMode: 'staircase',
+                  deltaE: DEFAULT_CHROMATIC.deltaE,
+                }));
+                resetRunCounters(`Testing ${fg.toUpperCase()} on ${bg.toUpperCase()}`);
+                setChromaticTarget(pickRandom(SLOAN_LETTERS));
+                setActiveMode('chromatic');
+              }}
               onPatch={patchSection}
               onAnswer={(v) => handleAnswer(v)}
               onReset={() => startMode(activeMode)}

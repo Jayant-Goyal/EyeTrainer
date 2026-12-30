@@ -500,6 +500,86 @@ export const MODES_CATALOG: ModeMeta[] = [
     recommendedDistanceM: 0.8,
     iconName: 'Move',
   },
+  {
+    id: 'chromatic',
+    category: 'test',
+    title: 'Text on Color (Chromatic Acuity)',
+    shortTitle: 'Text on Color',
+    description: 'OKLab ΔE chromatic contrast staircase, isoluminant color-only letters & luminance-noise masking.',
+    clinicalNote: 'Probes R–G (L–M), B–Y, chromostereopsis & custom fg/bg pairs using perceptually uniform fading.',
+    accent: 'slate',
+    badge: 'OKLab ΔE',
+    recommendedDistanceM: 1.0,
+    iconName: 'Contrast',
+  },
+  {
+    id: 'glare',
+    category: 'test',
+    title: 'Glare & Halation Sensitivity',
+    shortTitle: 'Glare Test',
+    description: 'Low-contrast optotypes surrounded by adjustable bright glare ring, headlights, or haze scatter.',
+    clinicalNote: 'Screens disability glare & halation drop compared against baseline contrast sensitivity.',
+    accent: 'slate',
+    badge: 'Halation / Halo',
+    recommendedDistanceM: 1.5,
+    iconName: 'Sun',
+  },
+  {
+    id: 'reading-speed',
+    category: 'test',
+    title: 'Reading Speed (WPM Benchmark)',
+    shortTitle: 'Reading Speed',
+    description: 'Timed passage reader with comprehension checks to rank font and text-on-color fluency in WPM.',
+    clinicalNote: 'Tracks real reading speed across scripts, fonts, and foreground/background color combinations.',
+    accent: 'slate',
+    badge: 'WPM Bench',
+    recommendedDistanceM: 0.5,
+    iconName: 'Gauge',
+  },
+];
+
+export interface SpeedPassage {
+  id: string;
+  title: string;
+  text: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+}
+
+export const SPEED_PASSAGES: SpeedPassage[] = [
+  {
+    id: 'p-optics',
+    title: 'Accommodation & Focus',
+    text: 'When your eyes shift from a distant mountain to a printed page, tiny ciliary muscles reshape the crystalline lens to bend incoming light onto the retina. Taking a twenty-second look into the distance relaxes that muscular effort and reduces evening eyestrain caused by prolonged near work.',
+    question: 'Which muscle adjusts lens shape for near focus?',
+    options: ['Ciliary muscles', 'Retinal rods', 'Tear glands', 'Corneal rim'],
+    correctIndex: 0,
+  },
+  {
+    id: 'p-color',
+    title: 'Opponent Color Channels',
+    text: 'Human color vision combines signals from three cone types into two chromatic opponent channels: red versus green and blue versus yellow. Text printed in two colors of equal brightness can look strangely shimmering because the brain motion pathway prefers luminance contrast over pure hue borders.',
+    question: 'Why does isoluminant colored text often shimmer?',
+    options: ['Motion prefers luminance', 'Pupils lock wide open', 'Cones shut down', 'Font kerning breaks'],
+    correctIndex: 0,
+  },
+  {
+    id: 'p-contrast',
+    title: 'Dusk & Glare Vision',
+    text: 'Even with sharp twenty-twenty acuity in bright rooms, driving at dusk feels harder when oncoming headlights scatter inside the eye media. Measuring contrast sensitivity beside a bright halo helps reveal whether subtle haze or glare lowers real-world clarity more than a standard black-on-white chart suggests.',
+    question: 'What lowers clarity specifically at dusk around headlights?',
+    options: ['Light scatter / glare', 'Extra blinking', 'Wide letter spacing', 'Warm room air'],
+    correctIndex: 0,
+  },
+  {
+    id: 'p-span',
+    title: 'Visual Span & Reading',
+    text: 'Fluent readers rarely inspect letters individually. Instead, each short pause grabs a window of roughly seven to twelve characters around the center of gaze. Clear letter shapes, comfortable spacing, and strong luminance contrast widen that effective span and boost reading speed without extra effort.',
+    question: 'Roughly how many characters fit in one fluent fixation window?',
+    options: ['Seven to twelve', 'One to two', 'Forty to fifty', 'Two to three'],
+    correctIndex: 0,
+  },
 ];
 
 export const CSF_FREQUENCIES_CPD = [1.5, 3, 6, 12, 18] as const;

@@ -14,7 +14,13 @@ interface Props {
   pair: ContrastPairResult;
   subBitDither: boolean;
   highPrecision?: boolean;
+  gamma?: number;
 }
+
+const srgbUnitFromLinearGamma = (lin: number, gamma: number) =>
+  Math.abs(gamma - 2.2) > 0.02
+    ? Math.pow(Math.max(0, lin), 1 / gamma)
+    : linearToSrgbUnit(lin);
 
 /**
  * Renders optotypes on a native-DPR canvas. Uses an optional float16/HDR
@@ -28,7 +34,9 @@ export const DitheredContrastCanvas: React.FC<Props> = ({
   pair,
   subBitDither,
   highPrecision = true,
+  gamma = 2.2,
 }) => {
+  const safeGamma = Math.max(1.4, Math.min(3.0, Number.isFinite(gamma) ? gamma : 2.2));
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const precision = useDisplayPrecision();
   const useFloat16 = highPrecision && (precision.float16Canvas || precision.float16FillOnly);
@@ -76,8 +84,8 @@ export const DitheredContrastCanvas: React.FC<Props> = ({
 
     // Path 1: Float16 context with CSS color(srgb ...) direct fill (when rgba-float16 ImageData is unavailable)
     if (isFloat16 && !precision.float16Canvas) {
-      const bgS = linearToSrgbUnit(pair.bgLin);
-      const fgS = linearToSrgbUnit(pair.fgLin);
+      const bgS = srgbUnitFromLinearGamma(pair.bgLin, safeGamma);
+      const fgS = srgbUnitFromLinearGamma(pair.fgLin, safeGamma);
       ctx.fillStyle = `color(srgb ${bgS.toFixed(6)} ${bgS.toFixed(6)} ${bgS.toFixed(6)})`;
       ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = `color(srgb ${fgS.toFixed(6)} ${fgS.toFixed(6)} ${fgS.toFixed(6)})`;
@@ -114,7 +122,7 @@ export const DitheredContrastCanvas: React.FC<Props> = ({
         for (let i = 0; i < w * h; i++) {
           const idx = i * 4;
           const alpha = maskData[idx] / 255;
-          const val = Math.max(0, Math.min(1, linearToSrgbUnit(bgLin + diffLin * alpha)));
+          const val = Math.max(0, Math.min(1, srgbUnitFromLinearGamma(bgLin + diffLin * alpha, safeGamma)));
           data[idx] = val;
           data[idx + 1] = val;
           data[idx + 2] = val;
@@ -171,7 +179,7 @@ export const DitheredContrastCanvas: React.FC<Props> = ({
     }
 
     ctx.putImageData(out, 0, 0);
-  }, [text, fontSizePx, cssFamily, pair, subBitDither, useFloat16, precision.float16Canvas]);
+  }, [text, fontSizePx, cssFamily, pair, subBitDither, useFloat16, precision.float16Canvas, safeGamma]);
 
   return (
     <canvas

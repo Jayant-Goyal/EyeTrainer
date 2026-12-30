@@ -46,6 +46,7 @@ interface Props {
   isComplete: boolean;
   testedCount: number;
   seenCount: number;
+  pedestalPct?: number;
   onSeenClick: () => void;
 }
 
@@ -57,15 +58,19 @@ export const PerimetryDisplayView: React.FC<Props> = ({
   isComplete,
   testedCount,
   seenCount,
+  pedestalPct = 0,
   onSeenClick,
 }) => {
   const activePt = activePointId !== null ? points.find((p) => p.id === activePointId) : null;
-  const lumVal = Math.round((config.spotContrastPct / 100) * 255);
+  const bgByte = Math.round((Math.max(0, Math.min(12, pedestalPct)) / 100) * 255);
+  const bgColor = `rgb(${bgByte}, ${bgByte}, ${bgByte})`;
+  const lumVal = Math.min(255, Math.round(bgByte + (config.spotContrastPct / 100) * (255 - bgByte)));
   const spotColor = `rgb(${lumVal}, ${lumVal}, ${lumVal})`;
 
   return (
     <div
-      className="relative w-full h-full bg-black text-white overflow-hidden select-none flex items-center justify-center cursor-crosshair"
+      className="relative w-full h-full text-white overflow-hidden select-none flex items-center justify-center cursor-crosshair"
+      style={{ backgroundColor: bgColor }}
       onClick={() => {
         if (!isComplete) onSeenClick();
       }}
@@ -131,6 +136,12 @@ export const PerimetryDisplayView: React.FC<Props> = ({
         </span>
         <span>/</span>
         <span>{config.spotContrastPct}%</span>
+        {pedestalPct > 0 && (
+          <>
+            <span>/</span>
+            <span>PED +{pedestalPct}%</span>
+          </>
+        )}
       </div>
     </div>
   );

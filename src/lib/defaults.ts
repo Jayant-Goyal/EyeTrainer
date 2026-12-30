@@ -5,16 +5,19 @@ import type {
   AppSettings,
   AstigmatismConfig,
   BreakCoachConfig,
+  ChromaticConfig,
   ColorVisionConfig,
   ContrastConfig,
   CrowdingConfig,
   FlashMemoryConfig,
   GaborConfig,
+  GlareConfig,
   LegibilityConfig,
   MotionRdkConfig,
   NearReadingConfig,
   PerimetryConfig,
   PeripheralConfig,
+  ReadingSpeedConfig,
   SaccadesConfig,
   VernierConfig,
 } from '../types';
@@ -74,6 +77,42 @@ export const DEFAULT_LEGIBILITY: LegibilityConfig = {
   align: 'center',
   polarity: 'normal',
   showBaselineInfo: true,
+  cvdMode: 'normal',
+  matrixView: false,
+  noisePct: 0,
+  glarePct: 0,
+};
+
+export const DEFAULT_CHROMATIC: ChromaticConfig = {
+  subMode: 'staircase',
+  presetId: 'rg-iso',
+  fgColor: '#c45c5c',
+  bgColor: '#5a8f63',
+  optotypeSet: 'sloan',
+  logMAR: 0.6,
+  deltaE: 0.18,
+  luminanceNoise: false,
+  progression: 'adaptive',
+};
+
+export const DEFAULT_GLARE: GlareConfig = {
+  progression: 'adaptive',
+  logCS: 0.75,
+  letterLogMAR: 0.6,
+  glareIntensityPct: 75,
+  glarePattern: 'ring',
+  inverted: true,
+  highPrecision: true,
+};
+
+export const DEFAULT_READING_SPEED: ReadingSpeedConfig = {
+  passageIndex: 0,
+  script: 'latin',
+  fontPreset: 'atkinson',
+  fgColor: '#0f172a',
+  bgColor: '#ffffff',
+  fontSizePx: 20,
+  customText: '',
 };
 
 export const DEFAULT_COLOR_VISION: ColorVisionConfig = {

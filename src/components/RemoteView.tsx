@@ -29,6 +29,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type {
+  CvdMode,
   EyeSide,
   ModeId,
   PeerMessage,
@@ -36,6 +37,7 @@ import type {
   SyncedStateSnapshot,
 } from '../types';
 import { FONT_PRESETS, LEGIBILITY_COLOR_PRESETS, MODES_CATALOG, SCRIPT_SAMPLES, SLOAN_LETTERS, getModeMeta } from '../lib/catalog';
+import { CVD_FILTERS } from '../lib/colorScience';
 import { ConnectionStatus, normalizeRoomCode } from '../lib/peer';
 import { playSound, triggerHaptic } from '../lib/audio';
 import { PhoneDistanceModal } from './PhoneDistanceModal';
@@ -933,6 +935,61 @@ export const RemoteView: React.FC<Props> = ({
             >
               Invert Polarity
             </button>
+            <div className="grid grid-cols-5 border border-neutral-600 divide-x divide-neutral-600 text-[9px] font-bold">
+              {(['normal', 'protan', 'deutan', 'tritan', 'mono'] as CvdMode[]).map((cm) => (
+                <button
+                  key={cm}
+                  onClick={() => updateSection('legibility', { cvdMode: cm })}
+                  className={`py-2 ${snapshot.legibility.cvdMode === cm ? 'bg-white text-black' : ''}`}
+                >
+                  {CVD_FILTERS[cm].short}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => updateSection('legibility', { matrixView: !snapshot.legibility.matrixView })}
+              className={`w-full py-2 border text-[10px] font-bold uppercase ${snapshot.legibility.matrixView ? 'bg-white text-black border-white' : 'border-neutral-600'}`}
+            >
+              {snapshot.legibility.matrixView ? '6-Pair Matrix ON' : '6-Pair Matrix OFF'}
+            </button>
+            <button
+              onClick={() => {
+                const fg = snapshot.legibility.polarity === 'inverted' ? snapshot.legibility.bgColor : snapshot.legibility.fgColor;
+                const bg = snapshot.legibility.polarity === 'inverted' ? snapshot.legibility.fgColor : snapshot.legibility.bgColor;
+                onSend({ type: 'SET_MODE', mode: 'chromatic' });
+                updateSection('chromatic', { fgColor: fg, bgColor: bg, presetId: 'custom' });
+              }}
+              className="w-full py-2.5 bg-white text-black text-[10px] font-bold uppercase tracking-widest"
+            >
+              Test Color Pair →
+            </button>
+          </div>
+        ) : prompt?.kind === 'reading-speed' ? (
+          <div className="space-y-4 my-auto font-mono">
+            <div className="text-center">
+              <div className="text-xs font-bold uppercase tracking-wider">{prompt.promptLabel}</div>
+              {prompt.subLabel && <div className="text-[11px] text-neutral-500 mt-1">{prompt.subLabel}</div>}
+            </div>
+            {prompt.phase === 'wait' && prompt.choices ? (
+              <div className="grid grid-cols-1 gap-2">
+                {prompt.choices.map((opt, idx) => (
+                  <button
+                    key={opt}
+                    onClick={() => sendAnswer(String(idx))}
+                    className="py-3.5 px-4 border border-white text-xs font-bold uppercase text-left active:bg-white active:text-black"
+                  >
+                    {idx + 1}. {opt}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <button
+                onClick={() => sendControl('next')}
+                className="w-full h-32 bg-white text-black font-black text-xl uppercase tracking-widest active:bg-neutral-300"
+              >
+                {prompt.phase === 'display' ? 'DONE READING' : 'START TIMER'}
+              </button>
+            )}
           </div>
         ) : prompt?.kind === 'stroop' ? (
           <div className="space-y-4 my-auto">
@@ -1130,7 +1187,7 @@ export const RemoteView: React.FC<Props> = ({
               </button>
             </div>
             <div className="space-y-1">
-              <div className="text-[9px] font-mono uppercase tracking-[0.25em] text-neutral-500 px-1 mb-1">01–09 // Testing</div>
+              <div className="text-[9px] font-mono uppercase tracking-[0.25em] text-neutral-500 px-1 mb-1">01–12 // Testing</div>
               {MODES_CATALOG.filter((m) => m.category === 'test').map((m, i) => (
                 <button
                   key={m.id}
@@ -1144,7 +1201,7 @@ export const RemoteView: React.FC<Props> = ({
               ))}
             </div>
             <div className="space-y-1">
-              <div className="text-[9px] font-mono uppercase tracking-[0.25em] text-neutral-500 px-1 mb-1">10–17 // Training</div>
+              <div className="text-[9px] font-mono uppercase tracking-[0.25em] text-neutral-500 px-1 mb-1">13–20 // Training</div>
               {MODES_CATALOG.filter((m) => m.category === 'train').map((m, i) => (
                 <button
                   key={m.id}
@@ -1153,7 +1210,7 @@ export const RemoteView: React.FC<Props> = ({
                     snapshot?.activeMode === m.id ? 'bg-white text-black border-white font-bold' : 'border-neutral-800 hover:border-white'
                   }`}
                 >
-                  {String(i + 10).padStart(2, '0')} · {m.shortTitle}
+                  {String(i + 13).padStart(2, '0')} · {m.shortTitle}
                 </button>
               ))}
             </div>

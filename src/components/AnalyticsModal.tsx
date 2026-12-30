@@ -251,6 +251,25 @@ export const AnalyticsModal: React.FC<Props> = ({
     [profileSessions, variantFilter]
   );
 
+  const wpmBoard = useMemo(() => {
+    const map = new Map<string, { combo: string; bestWpm: number; runs: number; lastAcc?: number }>();
+    for (const s of profileSessions) {
+      if (s.mode !== 'reading-speed') continue;
+      const combo = typeof s.details?.variant === 'string' ? s.details.variant : 'Default';
+      const cur = map.get(combo);
+      if (!cur) {
+        map.set(combo, { combo, bestWpm: s.primaryMetricValue, runs: 1, lastAcc: s.accuracyPct });
+      } else {
+        cur.runs += 1;
+        if (s.primaryMetricValue > cur.bestWpm) {
+          cur.bestWpm = s.primaryMetricValue;
+          cur.lastAcc = s.accuracyPct;
+        }
+      }
+    }
+    return [...map.values()].sort((a, b) => b.bestWpm - a.bestWpm).slice(0, 6);
+  }, [profileSessions]);
+
   const acuityPoints = useMemo(
     () =>
       filteredSessions
@@ -698,6 +717,27 @@ export const AnalyticsModal: React.FC<Props> = ({
                 </div>
               )}
 
+              {/* Reading Speed WPM Leaderboard */}
+              {wpmBoard.length > 0 && (
+                <div className="border border-black dark:border-white p-4 space-y-2 font-mono">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-neutral-500">
+                    Reading Speed Leaderboard (Font + Color)
+                  </div>
+                  <div className="divide-y divide-neutral-300 dark:divide-neutral-800 text-xs">
+                    {wpmBoard.map((row, idx) => (
+                      <div key={row.combo} className="flex items-center justify-between gap-2 py-1.5">
+                        <span className="truncate">
+                          <strong>#{idx + 1}</strong> {row.combo} <span className="text-neutral-500 text-[10px]">({row.runs}×)</span>
+                        </span>
+                        <span className="font-black shrink-0">
+                          {Math.round(row.bestWpm)} WPM{row.lastAcc !== undefined ? ` · ${row.lastAcc}%` : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Actionable Takeaways */}
               {analysis.recommendations.length > 0 && (
                 <div className="border border-black dark:border-white p-4 bg-neutral-100 dark:bg-neutral-900 space-y-2">
@@ -796,9 +836,10 @@ export const AnalyticsModal: React.FC<Props> = ({
                               </td>
                               <td className="py-2 px-3">
                                 <div>[{s.eye}]</div>
-                                {(s.lens || (s.conditionTags && s.conditionTags.length > 0)) && (
+                                {(s.lens || s.panelType || (s.conditionTags && s.conditionTags.length > 0)) && (
                                   <div className="text-[9px] text-neutral-500 uppercase">
                                     {s.lens === 'glasses' ? 'GLS' : s.lens === 'contacts' ? 'CNT' : 'RAW'}
+                                    {s.panelType && s.panelType !== 'auto' ? ` · ${s.panelType}` : ''}
                                     {s.conditionTags?.length ? ` · ${s.conditionTags.join(',')}` : ''}
                                   </div>
                                 )}
