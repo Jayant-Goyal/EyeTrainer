@@ -211,6 +211,8 @@ export function sanitizeConfigPatch(
       if (fms !== undefined) safe.flashMs = Math.round(fms);
       const sbd = asBool(raw.subBitDither);
       if (sbd !== undefined) safe.subBitDither = sbd;
+      const hp = asBool(raw.highPrecision);
+      if (hp !== undefined) safe.highPrecision = hp;
       break;
     }
     case 'legibility': {
@@ -323,6 +325,8 @@ export function sanitizeConfigPatch(
       if (fms !== undefined) safe.flashMs = Math.round(fms);
       const sbd = asBool(raw.subBitDither);
       if (sbd !== undefined) safe.subBitDither = sbd;
+      const hp = asBool(raw.highPrecision);
+      if (hp !== undefined) safe.highPrecision = hp;
       break;
     }
     case 'crowding': {

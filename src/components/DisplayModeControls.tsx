@@ -21,6 +21,7 @@ import {
   ScriptId,
 } from '../types';
 import { FONT_PRESETS, JAEGER_LEVELS, LEGIBILITY_COLOR_PRESETS, SCRIPT_SAMPLES, SLOAN_LETTERS } from '../lib/catalog';
+import { formatPrecisionBadge, useDisplayPrecision } from '../lib/displayPrecision';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CheckCircle2, RotateCcw } from 'lucide-react';
 
 interface Props {
@@ -81,6 +82,8 @@ export const DisplayModeControls: React.FC<Props> = ({
   onNext,
 }) => {
   const [flashInput, setFlashInput] = React.useState('');
+  const precision = useDisplayPrecision();
+  const displayHint = `${precision.tenBitHint ? '10B+ HINT' : `${precision.colorDepth}B`} · ${precision.hdrMedia ? 'HDR' : 'SDR'}`;
 
   return (
     <aside className="w-full lg:w-80 shrink-0 bg-white dark:bg-neutral-950 border border-black dark:border-white p-4 space-y-4 overflow-y-auto max-h-[calc(100vh-88px)] font-mono">
@@ -188,6 +191,13 @@ export const DisplayModeControls: React.FC<Props> = ({
               <span className="font-bold">{contrast.flashMs === 0 ? 'STEADY' : `${contrast.flashMs}MS`}</span>
             </div>
             <input type="range" min={0} max={1000} step={50} value={contrast.flashMs} onChange={(e) => onPatch('contrast', { flashMs: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+          <label className="flex items-center justify-between text-[11px]">
+            <span>Float16 / HDR (Auto)</span>
+            <input type="checkbox" checked={contrast.highPrecision} onChange={(e) => onPatch('contrast', { highPrecision: e.target.checked })} />
+          </label>
+          <div className="text-[9px] uppercase tracking-wider text-neutral-500 border border-neutral-300 dark:border-neutral-800 px-2 py-1">
+            {formatPrecisionBadge(precision, contrast.highPrecision, true)} // {displayHint}
           </div>
           <label className="flex items-center justify-between text-[11px]">
             <span>Sub-8-Bit Dither</span>
@@ -437,6 +447,13 @@ export const DisplayModeControls: React.FC<Props> = ({
               <span>{gabor.flashMs === 0 ? 'STEADY' : `${gabor.flashMs}MS`}</span>
             </div>
             <input type="range" min={0} max={1000} step={50} value={gabor.flashMs} onChange={(e) => onPatch('gabor', { flashMs: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+          <label className="flex items-center justify-between text-[11px]">
+            <span>Float16 / HDR (Auto)</span>
+            <input type="checkbox" checked={gabor.highPrecision} onChange={(e) => onPatch('gabor', { highPrecision: e.target.checked })} />
+          </label>
+          <div className="text-[9px] uppercase tracking-wider text-neutral-500 border border-neutral-300 dark:border-neutral-800 px-2 py-1">
+            {formatPrecisionBadge(precision, gabor.highPrecision, false)} // {displayHint}
           </div>
           <label className="flex items-center justify-between text-[11px]">
             <span>Sub-8-Bit Dither</span>

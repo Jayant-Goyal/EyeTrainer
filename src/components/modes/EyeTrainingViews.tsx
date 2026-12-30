@@ -17,6 +17,7 @@ import {
   recommendedDistanceStep,
 } from '../../lib/calibration';
 import { FONT_PRESETS } from '../../lib/catalog';
+import { formatPrecisionBadge, useDisplayPrecision } from '../../lib/displayPrecision';
 import { GaborPatchCanvas } from '../optotypes/GaborPatchCanvas';
 import { LetterOptotype } from '../optotypes/OptotypeGlyph';
 
@@ -264,6 +265,7 @@ export const GaborDisplayView: React.FC<{
   calibration: CalibrationData;
   visible?: boolean;
 }> = ({ config, calibration, visible = true }) => {
+  const precision = useDisplayPrecision();
   const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
   const ppd = pxPerDegree(calibration.distanceMeters, calibration.pxPerMm);
   const rawSizePx = ppd * config.sizeDeg;
@@ -272,6 +274,8 @@ export const GaborDisplayView: React.FC<{
   const cyclesPerPatch = Math.max(1, Math.min(48, config.spatialFreqCpd * config.sizeDeg));
   const physDim = sizePx * dpr;
   const isAliasing = cyclesPerPatch * 2 > physDim;
+  const usingFloat16 = config.highPrecision && precision.float16Canvas;
+  const precisionBadge = formatPrecisionBadge(precision, config.highPrecision, false);
 
   return (
     <div
@@ -285,6 +289,7 @@ export const GaborDisplayView: React.FC<{
           cyclesPerPatch={cyclesPerPatch}
           orientationDeg={config.orientationDeg}
           subBitDither={config.subBitDither}
+          highPrecision={config.highPrecision}
         />
       ) : (
         <div className="w-2.5 h-2.5 bg-neutral-700" />
@@ -301,7 +306,12 @@ export const GaborDisplayView: React.FC<{
           <span>{config.spatialFreqCpd.toFixed(1)} CPD</span>
           <span>/</span>
           <span>{config.sizeDeg.toFixed(1)}° ({Math.round(sizePx)}PX)</span>
-          {config.subBitDither && config.contrastPct < 1.5 && <span>/ DITHER</span>}
+          <span>/</span>
+          <span className={`px-1.5 py-0.5 text-[10px] font-bold ${
+            usingFloat16 ? 'bg-white text-black' : 'border border-neutral-500 text-neutral-300'
+          }`}>
+            {precisionBadge}
+          </span>
           {config.flashMs > 0 && <span>/ {config.flashMs}MS</span>}
         </div>
       </div>

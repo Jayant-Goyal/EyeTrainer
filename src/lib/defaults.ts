@@ -48,6 +48,7 @@ export const DEFAULT_CONTRAST: ContrastConfig = {
   letterLogMAR: 0.7,
   flashMs: 0,
   subBitDither: true,
+  highPrecision: true,
 };
 
 export const DEFAULT_LEGIBILITY: LegibilityConfig = {
@@ -123,6 +124,7 @@ export const DEFAULT_GABOR: GaborConfig = {
   orientationDeg: 45,
   flashMs: 0,
   subBitDither: true,
+  highPrecision: true,
 };
 
 export const DEFAULT_CROWDING: CrowdingConfig = {

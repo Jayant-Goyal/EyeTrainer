@@ -24,6 +24,7 @@ import {
 } from '../../lib/calibration';
 import { FONT_PRESETS, ISHIHARA_PLATES, JAEGER_LEVELS, SCRIPT_SAMPLES } from '../../lib/catalog';
 import { useWindowSize } from '../../lib/useWindowSize';
+import { formatPrecisionBadge, useDisplayPrecision } from '../../lib/displayPrecision';
 import { LandoltCSvg, LetterOptotype, TumblingESvg } from '../optotypes/OptotypeGlyph';
 import { DitheredContrastCanvas } from '../optotypes/DitheredContrastCanvas';
 import { IshiharaPlateCanvas } from '../optotypes/IshiharaPlateCanvas';
@@ -130,6 +131,7 @@ export const ContrastDisplayView: React.FC<{
   onSetDistance?: (meters: number) => void;
 }> = ({ config, calibration, currentText, visible = true, onSetDistance }) => {
   const win = useWindowSize();
+  const precision = useDisplayPrecision();
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const pair = contrastColorPair(config.logCS, config.inverted);
   const preset = FONT_PRESETS.find((f) => f.id === config.fontPreset) ?? FONT_PRESETS[0];
@@ -142,6 +144,8 @@ export const ContrastDisplayView: React.FC<{
   const recDist = recommendedDistanceStep(
     minDistanceForOptotypePx(config.letterLogMAR, calibration.pxPerMm, dpr, 7)
   );
+  const usingFloat16 = config.highPrecision && (precision.float16Canvas || precision.float16FillOnly);
+  const precisionBadge = formatPrecisionBadge(precision, config.highPrecision, true);
 
   return (
     <div
@@ -155,6 +159,7 @@ export const ContrastDisplayView: React.FC<{
           cssFamily={preset.cssFamily}
           pair={pair}
           subBitDither={config.subBitDither}
+          highPrecision={config.highPrecision}
         />
       ) : (
         <div className="w-2.5 h-2.5 opacity-40" style={{ backgroundColor: config.inverted ? '#ffffff' : '#000000' }} />
@@ -190,13 +195,25 @@ export const ContrastDisplayView: React.FC<{
         >
           <span>LOGCS <strong>{config.logCS.toFixed(2)}</strong></span>
           <span>/</span>
-          <span>WEBER <strong>{pair.contrastPct.toFixed(2)}%</strong></span>
+          <span>WEBER <strong>{(usingFloat16 ? pair.nominalPct : pair.contrastPct).toFixed(2)}%</strong></span>
           <span>/</span>
-          <span>
-            {pair.isSubBit && config.subBitDither
-              ? `DITHER ${Math.round((1 - pair.ditherProbLo) * 100)}% OF 1/255`
-              : `${pair.deltaSteps}/255${pair.atBitLimit ? ' FLOOR' : ''}`}
+          <span className={`px-1.5 py-0.5 text-[10px] font-bold ${
+            usingFloat16
+              ? config.inverted ? 'bg-white text-black' : 'bg-black text-white'
+              : config.inverted ? 'border border-neutral-500 text-neutral-300' : 'border border-neutral-400 text-neutral-700'
+          }`}>
+            {precisionBadge}
           </span>
+          {!usingFloat16 && (
+            <>
+              <span>/</span>
+              <span>
+                {pair.isSubBit && config.subBitDither
+                  ? `DITHER ${Math.round((1 - pair.ditherProbLo) * 100)}% OF 1/255`
+                  : `${pair.deltaSteps}/255${pair.atBitLimit ? ' FLOOR' : ''}`}
+              </span>
+            </>
+          )}
           <span>/</span>
           <span>LOGMAR {config.letterLogMAR.toFixed(1)} ({capPx.toFixed(1)}PX)</span>
           {config.flashMs > 0 && <span>/ {config.flashMs}MS</span>}

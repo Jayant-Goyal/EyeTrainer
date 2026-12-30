@@ -1,5 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import type { ContrastPairResult } from '../../lib/calibration';
+import {
+  linearToSrgbUnit,
+  requestPrecision2DContext,
+  tryCreateFloat16ImageData,
+  useDisplayPrecision,
+} from '../../lib/displayPrecision';
 
 interface Props {
   text: string;
@@ -7,12 +13,13 @@ interface Props {
   cssFamily: string;
   pair: ContrastPairResult;
   subBitDither: boolean;
+  highPrecision?: boolean;
 }
 
 /**
- * Renders optotypes on a native-DPR canvas so that contrasts below the 8-bit
- * integer 1/255 step can be accurately rendered via fine 1x1 stochastic
- * luminance dithering between the two bracketing neutral gray levels.
+ * Renders optotypes on a native-DPR canvas. Uses an optional float16/HDR
+ * 2D canvas when the browser grants it (true >8-bit steps with zero dither),
+ * and falls back seamlessly to fine 1x1 stochastic dithering on 8-bit displays.
  */
 export const DitheredContrastCanvas: React.FC<Props> = ({
   text,
@@ -20,8 +27,12 @@ export const DitheredContrastCanvas: React.FC<Props> = ({
   cssFamily,
   pair,
   subBitDither,
+  highPrecision = true,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const precision = useDisplayPrecision();
+  const useFloat16 = highPrecision && (precision.float16Canvas || precision.float16FillOnly);
+  const canvasKey = useFloat16 ? (precision.float16Canvas ? 'f16-img' : 'f16-fill') : 'u8';
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -39,8 +50,40 @@ export const DitheredContrastCanvas: React.FC<Props> = ({
     canvas.style.width = `${cssW}px`;
     canvas.style.height = `${cssH}px`;
 
-    const ctx = canvas.getContext('2d');
+    const { ctx, isFloat16 } = requestPrecision2DContext(canvas, useFloat16);
     if (!ctx) return;
+
+    const drawTextRun = (targetCtx: CanvasRenderingContext2D) => {
+      targetCtx.textAlign = 'center';
+      targetCtx.textBaseline = 'middle';
+      const canvasFontPx = Math.max(1, safeFontPx * dpr);
+      targetCtx.font = `700 ${canvasFontPx.toFixed(2)}px ${cssFamily}`;
+      const letterGap = safeFontPx * 0.18 * dpr;
+      if (text.length === 1) {
+        targetCtx.fillText(text, w / 2, h / 2 + safeFontPx * 0.03 * dpr);
+      } else {
+        const totalSpan =
+          text.split('').reduce((acc, ch) => acc + targetCtx.measureText(ch).width, 0) +
+          letterGap * (text.length - 1);
+        let curX = (w - totalSpan) / 2;
+        for (const ch of text) {
+          const cw = targetCtx.measureText(ch).width;
+          targetCtx.fillText(ch, curX + cw / 2, h / 2 + safeFontPx * 0.03 * dpr);
+          curX += cw + letterGap;
+        }
+      }
+    };
+
+    // Path 1: Float16 context with CSS color(srgb ...) direct fill (when rgba-float16 ImageData is unavailable)
+    if (isFloat16 && !precision.float16Canvas) {
+      const bgS = linearToSrgbUnit(pair.bgLin);
+      const fgS = linearToSrgbUnit(pair.fgLin);
+      ctx.fillStyle = `color(srgb ${bgS.toFixed(6)} ${bgS.toFixed(6)} ${bgS.toFixed(6)})`;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = `color(srgb ${fgS.toFixed(6)} ${fgS.toFixed(6)} ${fgS.toFixed(6)})`;
+      drawTextRun(ctx);
+      return;
+    }
 
     // Mask canvas with white text on black
     const mask = document.createElement('canvas');
@@ -52,22 +95,7 @@ export const DitheredContrastCanvas: React.FC<Props> = ({
     mctx.fillStyle = '#000000';
     mctx.fillRect(0, 0, w, h);
     mctx.fillStyle = '#ffffff';
-    mctx.textAlign = 'center';
-    mctx.textBaseline = 'middle';
-    const canvasFontPx = Math.max(1, safeFontPx * dpr);
-    mctx.font = `700 ${canvasFontPx.toFixed(2)}px ${cssFamily}`;
-    const letterGap = safeFontPx * 0.18 * dpr;
-    if (text.length === 1) {
-      mctx.fillText(text, w / 2, h / 2 + safeFontPx * 0.03 * dpr);
-    } else {
-      const totalSpan = text.split('').reduce((acc, ch) => acc + mctx.measureText(ch).width, 0) + letterGap * (text.length - 1);
-      let curX = (w - totalSpan) / 2;
-      for (const ch of text) {
-        const cw = mctx.measureText(ch).width;
-        mctx.fillText(ch, curX + cw / 2, h / 2 + safeFontPx * 0.03 * dpr);
-        curX += cw + letterGap;
-      }
-    }
+    drawTextRun(mctx);
 
     let maskData: Uint8ClampedArray;
     try {
@@ -76,6 +104,28 @@ export const DitheredContrastCanvas: React.FC<Props> = ({
       return;
     }
 
+    // Path 2: True rgba-float16 ImageData — exact linear luminance blend, zero 8-bit quantization or dither speckle
+    if (isFloat16 && precision.float16Canvas) {
+      const f16 = tryCreateFloat16ImageData(ctx, w, h);
+      if (f16) {
+        const data = f16.data;
+        const bgLin = pair.bgLin;
+        const diffLin = pair.fgLin - bgLin;
+        for (let i = 0; i < w * h; i++) {
+          const idx = i * 4;
+          const alpha = maskData[idx] / 255;
+          const val = Math.max(0, Math.min(1, linearToSrgbUnit(bgLin + diffLin * alpha)));
+          data[idx] = val;
+          data[idx + 1] = val;
+          data[idx + 2] = val;
+          data[idx + 3] = 1.0;
+        }
+        ctx.putImageData(f16 as unknown as ImageData, 0, 0);
+        return;
+      }
+    }
+
+    // Path 3: Universal 8-bit fallback with native-DPR 1x1 stochastic dithering
     const out = ctx.createImageData(w, h);
     const data = out.data;
     const bgB = pair.bgByte;
@@ -121,10 +171,11 @@ export const DitheredContrastCanvas: React.FC<Props> = ({
     }
 
     ctx.putImageData(out, 0, 0);
-  }, [text, fontSizePx, cssFamily, pair, subBitDither]);
+  }, [text, fontSizePx, cssFamily, pair, subBitDither, useFloat16, precision.float16Canvas]);
 
   return (
     <canvas
+      key={canvasKey}
       ref={canvasRef}
       className="select-none max-w-full"
       aria-label={`Contrast sensitivity optotype ${text.length === 1 ? 'letter' : 'triplet'}`}

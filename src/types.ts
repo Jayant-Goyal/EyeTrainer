@@ -86,6 +86,7 @@ export interface ContrastConfig {
   letterLogMAR: number; // 0.8 (large) down to 0.0 (20/20 tiny)
   flashMs: number; // 0 = steady, 100-1500 = brief flash
   subBitDither: boolean;
+  highPrecision: boolean; // opt-in float16/HDR canvas when supported
 }
 
 export interface ColorVisionConfig {
@@ -144,6 +145,7 @@ export interface GaborConfig {
   orientationDeg: number; // 0, 45, 90, 135
   flashMs: number; // 0 = steady, 100-1000 = brief flash
   subBitDither: boolean;
+  highPrecision: boolean; // opt-in float16/HDR canvas when supported
 }
 
 export interface CrowdingConfig {

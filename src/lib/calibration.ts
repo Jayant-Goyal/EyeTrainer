@@ -251,6 +251,8 @@ function srgbByteToLinear(byte: number): number {
 export interface ContrastPairResult {
   fg: string;
   bg: string;
+  fgLin: number; // exact linear target luminance [0..1] for float16/HDR surfaces
+  bgLin: number; // exact linear background luminance [0..1]
   fgByte: number; // nearest integer byte (or lower/higher dither target)
   hiByte: number; // integer byte above target
   loByte: number; // integer byte below target
@@ -287,6 +289,8 @@ export function contrastColorPair(logCS: number, inverted: boolean): ContrastPai
     return {
       fg: `rgb(${fgByte}, ${fgByte}, ${fgByte})`,
       bg: '#ffffff',
+      fgLin,
+      bgLin,
       fgByte,
       hiByte,
       loByte,
@@ -320,6 +324,8 @@ export function contrastColorPair(logCS: number, inverted: boolean): ContrastPai
   return {
     fg: `rgb(${fgByte}, ${fgByte}, ${fgByte})`,
     bg: `rgb(${bgByte}, ${bgByte}, ${bgByte})`,
+    fgLin,
+    bgLin,
     fgByte,
     hiByte,
     loByte,
