@@ -136,6 +136,16 @@ export function sanitizeSession(raw: unknown): SessionRecord | null {
   if (accuracyPct !== undefined) record.accuracyPct = Math.round(accuracyPct);
   if (trials !== undefined) record.trials = Math.round(trials);
   if (notes !== undefined && notes.length > 0) record.notes = notes;
+  if (isPlainObject(raw.details)) {
+    const cleanDetails: Record<string, string | number | boolean> = {};
+    for (const [k, val] of Object.entries(raw.details)) {
+      if (DANGEROUS_KEYS.has(k) || k.length > 40) continue;
+      if (typeof val === 'string') cleanDetails[k] = val.slice(0, 80);
+      else if (typeof val === 'number' && Number.isFinite(val)) cleanDetails[k] = val;
+      else if (typeof val === 'boolean') cleanDetails[k] = val;
+    }
+    if (Object.keys(cleanDetails).length > 0) record.details = cleanDetails;
+  }
   return record;
 }
 

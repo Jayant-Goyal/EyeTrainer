@@ -327,6 +327,9 @@ export const DisplayModeControls: React.FC<Props> = ({
           <select value={nearReading.script} onChange={(e) => { const sc = e.target.value as ScriptId; onPatch('nearReading', { script: sc, fontPreset: SCRIPT_SAMPLES[sc].defaultFont }); }} className={inputCls}>
             {Object.values(SCRIPT_SAMPLES).map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
+          <select value={nearReading.fontPreset} onChange={(e) => onPatch('nearReading', { fontPreset: e.target.value as FontPresetId })} className={inputCls}>
+            {FONT_PRESETS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+          </select>
           <div className="grid grid-cols-3 gap-1">
             {(['white', 'sepia', 'dark'] as const).map((t) => (
               <button key={t} onClick={() => onPatch('nearReading', { theme: t })} className={btnToggle(nearReading.theme === t)}>{t}</button>
@@ -606,31 +609,67 @@ export const DisplayModeControls: React.FC<Props> = ({
           </div>
         )}
 
-        {(prompt.kind === 'color-vision' || prompt.kind === 'flash-text' || prompt.kind === 'numbers') && (
-          <div className="flex">
-            <input
-              type="text"
-              value={flashInput}
-              onChange={(e) => setFlashInput(e.target.value.toUpperCase())}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && flashInput.trim()) {
+        {prompt.kind === 'numbers' && (
+          <div className="grid grid-cols-4 border-t border-l border-black dark:border-white">
+            {(prompt.choices || ['2', '3', '4', '5', '6', '7', '8', '9']).map((num) => (
+              <button
+                key={num}
+                onClick={() => onAnswer(num)}
+                className="py-2.5 border-r border-b border-black dark:border-white hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black text-sm font-black font-mono transition"
+              >
+                {num}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {prompt.kind === 'accommodative' && (
+          <button
+            onClick={onNext}
+            className="w-full py-3 bg-black text-white dark:bg-white dark:text-black text-xs font-black uppercase tracking-wider"
+          >
+            CRISP // Switch Focus
+          </button>
+        )}
+
+        {(prompt.kind === 'color-vision' || prompt.kind === 'flash-text') && (
+          <div className="space-y-1.5">
+            <div className="flex">
+              <input
+                type="text"
+                value={flashInput}
+                onChange={(e) => setFlashInput(e.target.value.toUpperCase())}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && flashInput.trim()) {
+                    onAnswer(flashInput.trim());
+                    setFlashInput('');
+                  }
+                }}
+                placeholder="ANSWER…"
+                className="flex-1 px-3 py-2 border border-black dark:border-white border-r-0 bg-transparent text-xs font-mono focus:outline-none"
+              />
+              <button
+                onClick={() => {
+                  if (!flashInput.trim()) return;
                   onAnswer(flashInput.trim());
                   setFlashInput('');
-                }
-              }}
-              placeholder="ANSWER…"
-              className="flex-1 px-3 py-2 border border-black dark:border-white border-r-0 bg-transparent text-xs font-mono focus:outline-none"
-            />
-            <button
-              onClick={() => {
-                if (!flashInput.trim()) return;
-                onAnswer(flashInput.trim());
-                setFlashInput('');
-              }}
-              className="px-4 bg-black text-white dark:bg-white dark:text-black text-xs font-bold uppercase"
-            >
-              OK
-            </button>
+                }}
+                className="px-4 bg-black text-white dark:bg-white dark:text-black text-xs font-bold uppercase"
+              >
+                OK
+              </button>
+            </div>
+            {prompt.kind === 'color-vision' && (
+              <button
+                onClick={() => {
+                  onAnswer('nothing');
+                  setFlashInput('');
+                }}
+                className="w-full py-2 border border-dashed border-neutral-500 text-[10px] font-bold uppercase hover:border-black dark:hover:border-white"
+              >
+                See Nothing / Blank
+              </button>
+            )}
           </div>
         )}
 
@@ -662,7 +701,11 @@ export const DisplayModeControls: React.FC<Props> = ({
         )}
 
         <div className="grid grid-cols-3 gap-1 pt-1">
-          <button onClick={onNext} className="py-2 border border-neutral-500 text-[10px] font-bold uppercase hover:border-black dark:hover:border-white">
+          <button
+            disabled={prompt.canNext === false}
+            onClick={onNext}
+            className="py-2 border border-neutral-500 text-[10px] font-bold uppercase hover:border-black dark:hover:border-white disabled:opacity-25 disabled:pointer-events-none"
+          >
             Next
           </button>
           <button onClick={onReset} className="inline-flex items-center justify-center gap-1 py-2 border border-neutral-500 text-[10px] font-bold uppercase hover:border-black dark:hover:border-white">

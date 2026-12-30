@@ -242,6 +242,8 @@ export interface PromptDescriptor {
   currentMetric?: string;
   canStepSize?: boolean;
   canFlipPolarity?: boolean;
+  canPause?: boolean;
+  canNext?: boolean;
   isPaused?: boolean;
   isRunning?: boolean;
   feedback?: { correct: boolean; text: string; ts: number } | null;

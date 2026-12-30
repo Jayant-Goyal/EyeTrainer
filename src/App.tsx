@@ -605,7 +605,7 @@ export default function App() {
       }
       label = 'LogMAR';
       value = Number(bestLogMAR.toFixed(2));
-      display = `${logMARToSnellen20(bestLogMAR)} (${bestLogMAR.toFixed(1)})`;
+      display = `${logMARToSnellen20(bestLogMAR)} (${bestLogMAR.toFixed(2)})`;
     } else if (activeMode === 'contrast') {
       if (bestLogCS === null) {
         showToast('No correct answer recorded yet — lower logCS to retry.');
@@ -620,8 +620,8 @@ export default function App() {
         return;
       }
       label = 'Threshold %';
-      value = Number(bestGaborPct.toFixed(1));
-      display = `${bestGaborPct.toFixed(1)}% contrast`;
+      value = Number(bestGaborPct.toFixed(2));
+      display = `${bestGaborPct.toFixed(2)}% contrast`;
     } else if (activeMode === 'color-vision') {
       const parts: string[] = [];
       if (colorBreakdown.controlWrong > 0) parts.push(`Ctrl:${colorBreakdown.controlWrong} miss`);
@@ -657,6 +657,50 @@ export default function App() {
       }
     }
 
+    const details: Record<string, string | number | boolean> = {};
+    let variantParts: string[] = [];
+    if (activeMode === 'acuity') {
+      const setNames: Record<string, string> = {
+        'tumbling-e': 'Tumbling E',
+        'landolt-c': 'Landolt C',
+        sloan: 'Sloan',
+        'crowded-sloan': 'Crowded Sloan',
+        numbers: 'Numbers',
+      };
+      variantParts = [setNames[acuity.optotypeSet] || acuity.optotypeSet];
+      if ((acuity.optotypeSet === 'tumbling-e' || acuity.optotypeSet === 'landolt-c') && acuity.directions8) {
+        variantParts.push('8-Way');
+      } else if (acuity.optotypeSet !== 'tumbling-e' && acuity.optotypeSet !== 'landolt-c' && acuity.countPerRow > 1) {
+        variantParts.push(`${acuity.countPerRow}/row`);
+      }
+      if (acuity.showCrowdingBars) variantParts.push('Crowded');
+      details.variant = variantParts.join(' · ');
+      details.optotypeSet = acuity.optotypeSet;
+      details.directions = acuity.directions8 ? 8 : 4;
+      details.countPerRow = acuity.countPerRow;
+      details.crowded = acuity.showCrowdingBars || acuity.optotypeSet === 'crowded-sloan';
+    } else if (activeMode === 'contrast') {
+      variantParts = [contrast.mode === 'triplet' ? 'Triplet' : 'Single', contrast.inverted ? 'Dark BG' : 'Light BG'];
+      details.variant = variantParts.join(' · ');
+      details.letterLogMAR = contrast.letterLogMAR;
+      details.highPrecision = contrast.highPrecision;
+    } else if (activeMode === 'gabor') {
+      details.variant = `${gabor.spatialFreqCpd.toFixed(1)} cpd · ${gabor.sizeDeg.toFixed(1)}°`;
+      details.spatialFreqCpd = gabor.spatialFreqCpd;
+    } else if (activeMode === 'color-vision') {
+      details.variant = colorVision.filterType === 'all' ? 'All Plates' : colorVision.filterType.toUpperCase();
+    } else if (activeMode === 'astigmatism') {
+      details.variant = astigmatism.subMode === 'clock' ? 'Clock Dial' : 'Duochrome';
+    } else if (activeMode === 'saccades') {
+      details.variant = saccades.subMode === 'pursuit' ? `Pursuit · ${saccades.pattern}` : 'Saccade Jump';
+    } else if (activeMode === 'peripheral') {
+      details.variant = `${peripheral.symbolType} · ${peripheral.eccentricityPct}%`;
+    } else if (activeMode === 'crowding') {
+      details.variant = crowding.mode === 'flanked' ? `Flanked ${crowding.flankerSpacing.toFixed(2)}×` : `Span ${crowding.spanLength}`;
+    } else if (activeMode === 'flash-memory') {
+      details.variant = `${flashMemory.contentType} · ${flashMemory.exposureMs}ms`;
+    }
+
     const record: SessionRecord = {
       id: `s-${Date.now()}`,
       profileId: settings.activeProfileId,
@@ -671,6 +715,7 @@ export default function App() {
       accuracyPct: acc,
       trials: trialCount > 0 ? trialCount : undefined,
       distanceMeters: calibration.distanceMeters,
+      ...(Object.keys(details).length > 0 ? { details } : {}),
       ...(notes ? { notes } : {}),
     };
 
@@ -690,6 +735,10 @@ export default function App() {
     activeMode,
     accommRep,
     accommTimes,
+    acuity.countPerRow,
+    acuity.directions8,
+    acuity.optotypeSet,
+    acuity.showCrowdingBars,
     amsler.markedCells.length,
     amsler.notes,
     astigmatism.highlightedHour,
@@ -699,9 +748,25 @@ export default function App() {
     bestLogMAR,
     calibration.distanceMeters,
     colorBreakdown,
+    colorVision.filterType,
+    contrast.highPrecision,
+    contrast.inverted,
+    contrast.letterLogMAR,
+    contrast.mode,
     correctCount,
+    crowding.flankerSpacing,
+    crowding.mode,
+    crowding.spanLength,
     duochromeChoice,
+    flashMemory.contentType,
+    flashMemory.exposureMs,
+    gabor.sizeDeg,
+    gabor.spatialFreqCpd,
     nearReading.jaegerIndex,
+    peripheral.eccentricityPct,
+    peripheral.symbolType,
+    saccades.pattern,
+    saccades.subMode,
     settings.activeEye,
     settings.activeProfileId,
     settings.soundEnabled,
@@ -722,7 +787,7 @@ export default function App() {
             ? true
             : forceResult === 'wrong' || forceResult === 'skip'
               ? false
-              : val === expected;
+              : val.replace(/\s+/g, '') === expected;
 
         setTrialCount((c) => c + 1);
         if (isCorrect) {
@@ -760,7 +825,7 @@ export default function App() {
             ? true
             : forceResult === 'wrong' || forceResult === 'skip'
               ? false
-              : val === expected;
+              : val.replace(/\s+/g, '') === expected;
         setTrialCount((c) => c + 1);
         if (isCorrect) {
           setCorrectCount((c) => c + 1);
@@ -828,11 +893,17 @@ export default function App() {
           showToast('Completed all color plates! Tap Save to log.');
         }
       } else if (activeMode === 'astigmatism' && astigmatism.subMode === 'duochrome') {
+        if (!['red', 'green', 'equal'].includes(val)) return;
         playSound('click', settings.soundEnabled);
-        setDuochromeChoice(rawVal.toLowerCase());
-        showToast(`Duochrome selected: ${rawVal.toUpperCase()} clearer — tap Save to record.`);
+        setDuochromeChoice(val);
+        showToast(`Duochrome selected: ${val.toUpperCase()} clearer — tap Save to record.`);
       } else if (activeMode === 'saccades' && saccades.subMode === 'saccade') {
-        const ok = forceResult === 'correct' ? true : val === saccadeTarget.dir;
+        const ok =
+          forceResult === 'correct'
+            ? true
+            : forceResult === 'wrong' || forceResult === 'skip'
+              ? false
+              : val === saccadeTarget.dir;
         setTrialCount((c) => c + 1);
         if (ok) {
           setCorrectCount((c) => c + 1);
@@ -846,7 +917,12 @@ export default function App() {
         }
         generateSaccadeStimulus();
       } else if (activeMode === 'peripheral') {
-        const ok = forceResult === 'correct' ? true : val === periphContent.toLowerCase();
+        const ok =
+          forceResult === 'correct'
+            ? true
+            : forceResult === 'wrong' || forceResult === 'skip'
+              ? false
+              : val === periphContent.toLowerCase();
         let nextPeriph = peripheral;
         setTrialCount((c) => c + 1);
         if (ok) {
@@ -870,10 +946,13 @@ export default function App() {
         if (delayedFlashRef.current !== null) window.clearTimeout(delayedFlashRef.current);
         delayedFlashRef.current = window.setTimeout(() => triggerPeripheralFlash(nextPeriph), 380);
       } else if (activeMode === 'gabor') {
+        const parsedDeg = Number(val);
         const ok =
           forceResult === 'correct'
             ? true
-            : Number(rawVal) === gabor.orientationDeg;
+            : forceResult === 'wrong' || forceResult === 'skip'
+              ? false
+              : val.length > 0 && Number.isFinite(parsedDeg) && parsedDeg === gabor.orientationDeg;
         setTrialCount((c) => c + 1);
         if (ok) {
           setCorrectCount((c) => c + 1);
@@ -902,7 +981,12 @@ export default function App() {
         }
       } else if (activeMode === 'crowding') {
         const expected = (crowding.mode === 'flanked' ? crowdText[1] : crowdText).toLowerCase();
-        const ok = forceResult === 'correct' ? true : val === expected;
+        const ok =
+          forceResult === 'correct'
+            ? true
+            : forceResult === 'wrong' || forceResult === 'skip'
+              ? false
+              : val.replace(/\s+/g, '') === expected;
         let nextCrowd = crowding;
         setTrialCount((c) => c + 1);
         if (ok) {
@@ -931,7 +1015,12 @@ export default function App() {
         }
         triggerCrowdingStimulus(nextCrowd);
       } else if (activeMode === 'flash-memory') {
-        const ok = forceResult === 'correct' ? true : val === flashAnswer.toLowerCase();
+        const ok =
+          forceResult === 'correct'
+            ? true
+            : forceResult === 'wrong' || forceResult === 'skip'
+              ? false
+              : val.replace(/\s+/g, '') === flashAnswer.toLowerCase();
         let nextFlash = flashMemory;
         setTrialCount((c) => c + 1);
         if (ok) {
@@ -1002,6 +1091,33 @@ export default function App() {
       isPaused,
       isRunning: !isPaused,
       feedback,
+      canStepSize:
+        activeMode === 'acuity' ||
+        activeMode === 'contrast' ||
+        activeMode === 'legibility' ||
+        activeMode === 'near-reading' ||
+        activeMode === 'gabor' ||
+        activeMode === 'accommodative' ||
+        activeMode === 'crowding' ||
+        (activeMode === 'astigmatism' && astigmatism.subMode === 'duochrome'),
+      canFlipPolarity:
+        activeMode === 'contrast' ||
+        activeMode === 'amsler' ||
+        activeMode === 'legibility' ||
+        activeMode === 'near-reading',
+      canPause:
+        activeMode === 'break-coach' ||
+        (activeMode === 'saccades' && saccades.subMode === 'pursuit'),
+      canNext:
+        activeMode === 'acuity' ||
+        activeMode === 'contrast' ||
+        activeMode === 'gabor' ||
+        activeMode === 'color-vision' ||
+        activeMode === 'saccades' ||
+        activeMode === 'peripheral' ||
+        activeMode === 'crowding' ||
+        activeMode === 'flash-memory' ||
+        activeMode === 'accommodative',
     };
 
     switch (activeMode) {
@@ -1192,19 +1308,42 @@ export default function App() {
     trialCount,
   ]);
 
-  // Unified config patcher
+  // Unified config patcher (resets trial counters whenever a score-changing variant changes)
+  const resetRunCounters = useCallback((notice?: string) => {
+    setTrialCount(0);
+    setCorrectCount(0);
+    setStreak(0);
+    setBestLogMAR(null);
+    setBestLogCS(null);
+    setBestGaborPct(null);
+    setFeedback(null);
+    sessionStartRef.current = Date.now();
+    if (notice) showToast(notice);
+  }, [showToast]);
+
   const patchSection = useCallback((section: string, patch: Record<string, unknown>) => {
     switch (section) {
       case 'acuity':
         setAcuity((p) => {
           const next = { ...p, ...patch };
-          if ('optotypeSet' in patch || 'countPerRow' in patch || 'directions8' in patch) generateAcuityStimulus(next);
+          const variantChanged =
+            ('optotypeSet' in patch && patch.optotypeSet !== p.optotypeSet) ||
+            ('countPerRow' in patch && patch.countPerRow !== p.countPerRow) ||
+            ('directions8' in patch && patch.directions8 !== p.directions8);
+          if (variantChanged) {
+            resetRunCounters('Optotype changed — score reset');
+            generateAcuityStimulus(next);
+          }
           return next;
         });
         break;
       case 'contrast':
         setContrast((p) => {
           const next = { ...p, ...patch };
+          const variantChanged = 'mode' in patch && patch.mode !== p.mode;
+          if (variantChanged) {
+            resetRunCounters('Contrast mode changed — score reset');
+          }
           if ('mode' in patch || 'flashMs' in patch) generateContrastStimulus(next);
           return next;
         });
@@ -1220,12 +1359,22 @@ export default function App() {
               ? ISHIHARA_PLATES
               : ISHIHARA_PLATES.filter((pl) => pl.type === 'control' || pl.type === next.filterType);
           next.plateIndex = clamp(next.plateIndex, 0, Math.max(0, list.length - 1));
-          if ('filterType' in patch) setColorVisionDone(false);
+          if ('filterType' in patch && patch.filterType !== p.filterType) {
+            setColorVisionDone(false);
+            setColorBreakdown({ controlWrong: 0, rgWrong: 0, tritanWrong: 0 });
+            resetRunCounters('Plate filter changed — score reset');
+          }
           return next;
         });
         break;
       case 'astigmatism':
-        setAstigmatism((p) => ({ ...p, ...patch }));
+        setAstigmatism((p) => {
+          if ('subMode' in patch && patch.subMode !== p.subMode) {
+            setDuochromeChoice(null);
+            setFeedback(null);
+          }
+          return { ...p, ...patch };
+        });
         break;
       case 'nearReading':
         setNearReading((p) => ({ ...p, ...patch }));
@@ -1234,13 +1383,25 @@ export default function App() {
         setAmsler((p) => ({ ...p, ...patch }));
         break;
       case 'saccades':
-        setSaccades((p) => ({ ...p, ...patch }));
+        setSaccades((p) => {
+          if ('subMode' in patch && patch.subMode !== p.subMode) {
+            resetRunCounters('Tracking mode changed — score reset');
+          }
+          return { ...p, ...patch };
+        });
         break;
       case 'accommodative':
         setAccommodative((p) => ({ ...p, ...patch }));
         break;
       case 'peripheral':
-        setPeripheral((p) => ({ ...p, ...patch }));
+        setPeripheral((p) => {
+          const next = { ...p, ...patch };
+          if ('symbolType' in patch && patch.symbolType !== p.symbolType) {
+            resetRunCounters('Peripheral symbol changed — score reset');
+            triggerPeripheralFlash(next);
+          }
+          return next;
+        });
         break;
       case 'gabor':
         setGabor((p) => {
@@ -1252,6 +1413,9 @@ export default function App() {
       case 'crowding':
         setCrowding((p) => {
           const next = { ...p, ...patch };
+          if ('mode' in patch && patch.mode !== p.mode) {
+            resetRunCounters('Crowding mode changed — score reset');
+          }
           if ('mode' in patch || 'spanLength' in patch) triggerCrowdingStimulus(next);
           return next;
         });
@@ -1259,7 +1423,7 @@ export default function App() {
       case 'breakCoach':
         setBreakCoach((p) => {
           const next = { ...p, ...patch };
-          if ('exercise' in patch) {
+          if ('exercise' in patch || 'workMinutes' in patch || 'breakSeconds' in patch) {
             setBreakIsRest(false);
             setBreakRemSec(next.exercise === 'palming' ? 60 : next.workMinutes * 60);
           }
@@ -1267,10 +1431,27 @@ export default function App() {
         });
         break;
       case 'flashMemory':
-        setFlashMemory((p) => ({ ...p, ...patch }));
+        setFlashMemory((p) => {
+          const next = { ...p, ...patch };
+          if ('contentType' in patch && patch.contentType !== p.contentType) {
+            resetRunCounters('Flash type changed — score reset');
+            triggerFlashMemory(next);
+          } else if ('length' in patch && patch.length !== p.length) {
+            triggerFlashMemory(next);
+          }
+          return next;
+        });
         break;
     }
-  }, [generateAcuityStimulus, generateContrastStimulus, triggerCrowdingStimulus]);
+  }, [
+    generateAcuityStimulus,
+    generateContrastStimulus,
+    resetRunCounters,
+    triggerCrowdingStimulus,
+    triggerFlashMemory,
+    triggerGaborFlash,
+    triggerPeripheralFlash,
+  ]);
 
   const handleControl = useCallback((action: Extract<PeerMessage, { type: 'CONTROL' }>['action']) => {
     if (action === 'pause') setIsPaused(true);
@@ -1287,6 +1468,8 @@ export default function App() {
       else if (activeMode === 'amsler') setAmsler((p) => ({ ...p, inverted: !p.inverted }));
       else if (activeMode === 'legibility')
         setLegibility((p) => ({ ...p, polarity: p.polarity === 'normal' ? 'inverted' : 'normal' }));
+      else if (activeMode === 'near-reading')
+        setNearReading((p) => ({ ...p, theme: p.theme === 'dark' ? 'white' : 'dark' }));
     } else if (action === 'step-up') {
       if (activeMode === 'acuity') setAcuity((p) => ({ ...p, logMAR: clamp(Number((p.logMAR + 0.1).toFixed(2)), -0.5, 1.0) }));
       else if (activeMode === 'contrast') setContrast((p) => ({ ...p, logCS: clamp(Number((p.logCS - 0.15).toFixed(2)), 0, 3.0) }));
@@ -1309,7 +1492,10 @@ export default function App() {
       if (activeMode === 'acuity') generateAcuityStimulus();
       else if (activeMode === 'contrast') generateContrastStimulus();
       else if (activeMode === 'gabor') triggerGaborFlash();
-      else if (activeMode === 'color-vision') setColorVision((p) => ({ ...p, plateIndex: (p.plateIndex + 1) % activePlates.length }));
+      else if (activeMode === 'color-vision') {
+        setColorVisionDone(false);
+        setColorVision((p) => ({ ...p, plateIndex: (p.plateIndex + 1) % activePlates.length }));
+      }
       else if (activeMode === 'saccades') generateSaccadeStimulus();
       else if (activeMode === 'peripheral') triggerPeripheralFlash();
       else if (activeMode === 'crowding') triggerCrowdingStimulus();
@@ -1502,32 +1688,40 @@ export default function App() {
     };
   }, [role, snapshot, connStatus, activeMode]);
 
-  // Keyboard shortcuts for Solo mode on Display
+  // Speak prompt automatically when TTS toggle is enabled and mode changes
+  useEffect(() => {
+    if (role !== 'display' || !activeMode || !settings.ttsEnabled) return;
+    speakText(prompt.promptLabel, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, activeMode, settings.ttsEnabled]);
+
+  // Keyboard shortcuts for Solo mode on Display (scoped strictly to active prompt kind!)
   useEffect(() => {
     if (role !== 'display' || !activeMode) return;
+    const isDirectional = prompt.kind === 'direction4' || prompt.kind === 'direction8';
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
-      if (e.key === 'ArrowUp') {
+      if (isDirectional && e.key === 'ArrowUp') {
         e.preventDefault();
         handleAnswer('up');
-      } else if (e.key === 'ArrowDown') {
+      } else if (isDirectional && e.key === 'ArrowDown') {
         e.preventDefault();
         handleAnswer('down');
-      } else if (e.key === 'ArrowLeft') {
+      } else if (isDirectional && e.key === 'ArrowLeft') {
         e.preventDefault();
         handleAnswer('left');
-      } else if (e.key === 'ArrowRight') {
+      } else if (isDirectional && e.key === 'ArrowRight') {
         e.preventDefault();
         handleAnswer('right');
-      } else if (e.key === ' ') {
+      } else if (e.key === ' ' && prompt.canNext) {
         e.preventDefault();
         handleControl('next');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeMode, handleAnswer, handleControl, role]);
+  }, [activeMode, handleAnswer, handleControl, prompt.canNext, prompt.kind, role]);
 
   const remoteUrl = useMemo(
     () => (roomCode ? buildRemoteJoinUrl(roomCode, relayBrokerIdx, roomSecret) : ''),

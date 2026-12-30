@@ -504,6 +504,11 @@ export const AnalyticsModal: React.FC<Props> = ({
                               <div className="text-xs font-mono font-black uppercase tracking-tight">
                                 {m.title}
                               </div>
+                              {typeof m.latest.details?.variant === 'string' && (
+                                <div className="text-[10px] font-mono uppercase text-neutral-600 dark:text-neutral-300">
+                                  Latest: {m.latest.details.variant}
+                                </div>
+                              )}
                               <div className="text-[10px] font-mono text-neutral-500">
                                 {m.evaluation.referenceRange} · {m.count} run{m.count === 1 ? '' : 's'}
                               </div>
@@ -605,7 +610,14 @@ export const AnalyticsModal: React.FC<Props> = ({
                               <td className="py-2 px-3 whitespace-nowrap text-neutral-500">
                                 {new Date(s.timestamp).toLocaleDateString()} {new Date(s.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                               </td>
-                              <td className="py-2 px-3 font-bold">{getModeMeta(s.mode)?.shortTitle ?? s.mode}</td>
+                              <td className="py-2 px-3 font-bold">
+                                <div>{getModeMeta(s.mode)?.shortTitle ?? s.mode}</div>
+                                {typeof s.details?.variant === 'string' && (
+                                  <div className="text-[9px] font-normal uppercase text-neutral-500">
+                                    {s.details.variant}
+                                  </div>
+                                )}
+                              </td>
                               <td className="py-2 px-3">[{s.eye}]</td>
                               <td className="py-2 px-3 font-bold">{s.primaryMetricDisplay}</td>
                               <td className="py-2 px-3 whitespace-nowrap">

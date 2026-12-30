@@ -112,6 +112,9 @@ export function evaluateSession(s: SessionRecord): SessionEvaluation {
       if (trials !== undefined && trials < 5) {
         caveats.push(`Only ${trials} trial(s) answered — run 8+ trials for a reliable threshold.`);
       }
+      if (acc !== undefined && acc < 55 && trials !== undefined && trials >= 4) {
+        caveats.push(`Accuracy was ${acc}% — a single lucky guess may overstate your true threshold.`);
+      }
       return {
         tier,
         badge,
@@ -161,6 +164,9 @@ export function evaluateSession(s: SessionRecord): SessionEvaluation {
       }
       if (trials !== undefined && trials < 5) {
         caveats.push(`Only ${trials} trial(s) answered — aim for 8+ trials.`);
+      }
+      if (acc !== undefined && acc < 55 && trials !== undefined && trials >= 4) {
+        caveats.push(`Accuracy was ${acc}% — best score may overstate your steady threshold.`);
       }
       return {
         tier,

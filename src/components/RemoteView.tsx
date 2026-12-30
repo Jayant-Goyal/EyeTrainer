@@ -384,20 +384,24 @@ export const RemoteView: React.FC<Props> = ({
         </div>
       )}
 
+      {/* Floating answer feedback toast — fixed overlay so input buttons never shift! */}
+      {visibleFeedback && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed top-[104px] left-1/2 -translate-x-1/2 z-30 pointer-events-none whitespace-nowrap max-w-[92vw] truncate text-center py-1.5 px-4 text-[11px] font-mono font-bold uppercase tracking-wider border ${
+            visibleFeedback.correct
+              ? 'bg-white text-black border-white'
+              : 'bg-black text-white border-2 border-dashed border-white'
+          }`}
+        >
+          {visibleFeedback.correct ? '✓ ' : '✕ '}
+          {visibleFeedback.text}
+        </div>
+      )}
+
       {/* Main Controller Body */}
       <main className="flex-1 flex flex-col justify-between p-4 gap-4 max-w-md w-full mx-auto">
-        {visibleFeedback && (
-          <div
-            className={`text-center py-2 px-3 text-[11px] font-mono font-bold uppercase tracking-wider border ${
-              visibleFeedback.correct
-                ? 'bg-white text-black border-white'
-                : 'bg-neutral-900 text-white border-dashed border-neutral-400'
-            }`}
-          >
-            {visibleFeedback.correct ? '✓ ' : '✕ '}
-            {visibleFeedback.text}
-          </div>
-        )}
 
         {/* Examiner Answer Key */}
         {examinerMode && prompt?.answerKey && (
@@ -532,7 +536,31 @@ export const RemoteView: React.FC<Props> = ({
               Cannot Read / Blurry
             </button>
           </div>
-        ) : prompt?.kind === 'numbers' || prompt?.kind === 'color-vision' ? (
+        ) : prompt?.kind === 'numbers' ? (
+          <div className="space-y-4 my-auto">
+            <div className="text-center">
+              <div className="text-xs font-mono font-bold uppercase tracking-wider">{prompt.promptLabel}</div>
+              {prompt.subLabel && <div className="text-[11px] font-mono text-neutral-500">{prompt.subLabel}</div>}
+            </div>
+            <div className="grid grid-cols-4 border-t border-l border-white">
+              {(prompt.choices || ['2', '3', '4', '5', '6', '7', '8', '9']).map((num) => (
+                <button
+                  key={num}
+                  onClick={() => sendAnswer(num)}
+                  className="h-20 border-r border-b border-white bg-black active:bg-white active:text-black text-2xl font-mono font-black"
+                >
+                  {num}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => sendAnswer('cant-see')}
+              className="w-full py-3 border border-dashed border-neutral-600 text-[11px] font-mono font-bold uppercase tracking-widest text-neutral-400 active:bg-white active:text-black"
+            >
+              Cannot Read / Skip
+            </button>
+          </div>
+        ) : prompt?.kind === 'color-vision' ? (
           <div className="space-y-4 my-auto">
             <div className="text-center">
               <div className="text-xs font-mono font-bold uppercase tracking-wider">{prompt.promptLabel}</div>
@@ -737,6 +765,14 @@ export const RemoteView: React.FC<Props> = ({
                 </button>
               ))}
             </div>
+            <button
+              onClick={() => updateSection('legibility', { polarity: snapshot.legibility.polarity === 'inverted' ? 'normal' : 'inverted' })}
+              className={`w-full py-2.5 border text-[10px] font-bold uppercase ${
+                snapshot.legibility.polarity === 'inverted' ? 'bg-white text-black border-white' : 'border-neutral-600'
+              }`}
+            >
+              Invert Polarity
+            </button>
           </div>
         ) : prompt?.kind === 'stroop' ? (
           <div className="space-y-4 my-auto">
@@ -842,20 +878,40 @@ export const RemoteView: React.FC<Props> = ({
         {/* Bottom Hardware Transport Strip */}
         {snapshot?.activeMode && (
           <div className="grid grid-cols-5 border border-neutral-700 divide-x divide-neutral-700 bg-neutral-950">
-            <button onClick={() => sendControl('step-down')} className="flex flex-col items-center justify-center py-2.5 text-[9px] font-mono uppercase active:bg-white active:text-black">
+            <button
+              disabled={prompt?.canStepSize === false}
+              onClick={() => sendControl('step-down')}
+              className="flex flex-col items-center justify-center py-2.5 text-[9px] font-mono uppercase active:bg-white active:text-black disabled:opacity-25 disabled:pointer-events-none"
+            >
               <Minus className="w-4 h-4 mb-0.5" />Size
             </button>
-            <button onClick={() => sendControl('step-up')} className="flex flex-col items-center justify-center py-2.5 text-[9px] font-mono uppercase active:bg-white active:text-black">
+            <button
+              disabled={prompt?.canStepSize === false}
+              onClick={() => sendControl('step-up')}
+              className="flex flex-col items-center justify-center py-2.5 text-[9px] font-mono uppercase active:bg-white active:text-black disabled:opacity-25 disabled:pointer-events-none"
+            >
               <Plus className="w-4 h-4 mb-0.5" />Size
             </button>
-            <button onClick={() => sendControl(prompt?.isPaused ? 'resume' : 'pause')} className="flex flex-col items-center justify-center py-2.5 text-[9px] font-mono uppercase active:bg-white active:text-black">
+            <button
+              disabled={prompt?.canPause === false}
+              onClick={() => sendControl(prompt?.isPaused ? 'resume' : 'pause')}
+              className="flex flex-col items-center justify-center py-2.5 text-[9px] font-mono uppercase active:bg-white active:text-black disabled:opacity-25 disabled:pointer-events-none"
+            >
               {prompt?.isPaused ? <Play className="w-4 h-4 mb-0.5" /> : <Pause className="w-4 h-4 mb-0.5" />}
               {prompt?.isPaused ? 'Run' : 'Hold'}
             </button>
-            <button onClick={() => sendControl('next')} className="flex flex-col items-center justify-center py-2.5 text-[9px] font-mono uppercase active:bg-white active:text-black">
+            <button
+              disabled={prompt?.canNext === false}
+              onClick={() => sendControl('next')}
+              className="flex flex-col items-center justify-center py-2.5 text-[9px] font-mono uppercase active:bg-white active:text-black disabled:opacity-25 disabled:pointer-events-none"
+            >
               <FastForward className="w-4 h-4 mb-0.5" />Next
             </button>
-            <button onClick={() => sendControl('flip-polarity')} className="flex flex-col items-center justify-center py-2.5 text-[9px] font-mono uppercase active:bg-white active:text-black">
+            <button
+              disabled={prompt?.canFlipPolarity === false}
+              onClick={() => sendControl('flip-polarity')}
+              className="flex flex-col items-center justify-center py-2.5 text-[9px] font-mono uppercase active:bg-white active:text-black disabled:opacity-25 disabled:pointer-events-none"
+            >
               <FlipHorizontal2 className="w-4 h-4 mb-0.5" />Inv
             </button>
           </div>
