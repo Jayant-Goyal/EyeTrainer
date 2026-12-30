@@ -88,6 +88,7 @@ import {
   getModeMeta,
 } from './lib/catalog';
 import { clamp, computePhysicalScreenInches, formatDistance, logMARToSnellen20 } from './lib/calibration';
+import { evaluateSession, tierBadgeClass, type SessionEvaluation } from './lib/scoreAnalysis';
 import {
   appendSession,
   computeStreakDays,
@@ -177,6 +178,7 @@ export default function App() {
   const [showControls, setShowControls] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [savedVerdict, setSavedVerdict] = useState<{ title: string; eye: EyeSide; display: string; eval: SessionEvaluation; ts: number } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
 
   // Pairing state
@@ -666,8 +668,16 @@ export default function App() {
 
     const next = appendSession(record);
     setSessions(next);
+    const ev = evaluateSession(record);
+    setSavedVerdict({
+      title: meta.shortTitle,
+      eye: settings.activeEye,
+      display,
+      eval: ev,
+      ts: Date.now(),
+    });
     playSound('complete', settings.soundEnabled);
-    showToast(`Saved ${meta.shortTitle} (${settings.activeEye}): ${display}`);
+    showToast(`Saved ${meta.shortTitle} (${settings.activeEye}): ${display} — ${ev.badge}`);
   }, [
     activeMode,
     accommRep,
@@ -2221,8 +2231,56 @@ export default function App() {
         </main>
       )}
 
+      {/* Post-Session Instant Verdict Card */}
+      {savedVerdict && (
+        <div className="fixed bottom-5 right-5 z-50 w-[min(360px,calc(100vw-2rem))] bg-white dark:bg-neutral-950 border-2 border-black dark:border-white corner-ticks p-4 space-y-2 font-mono shadow-none">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-[9px] uppercase tracking-[0.25em] text-neutral-500">
+                SAVED // {savedVerdict.title} [{savedVerdict.eye}]
+              </div>
+              <div className="text-sm font-black mt-0.5">{savedVerdict.eval.headline}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSavedVerdict(null)}
+              className="px-1.5 py-0.5 text-xs border border-neutral-400 hover:border-black dark:hover:border-white"
+              aria-label="Dismiss verdict"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`px-2 py-0.5 text-[10px] font-bold uppercase ${tierBadgeClass(savedVerdict.eval.tier)}`}>
+              {savedVerdict.eval.badge}
+            </span>
+            <span className="text-[10px] text-neutral-500">{savedVerdict.eval.referenceRange}</span>
+          </div>
+          <p className="text-[11px] text-neutral-600 dark:text-neutral-400 leading-snug">
+            {savedVerdict.eval.summary}
+          </p>
+          {savedVerdict.eval.caveat && (
+            <p className="text-[10px] border-l-2 border-black dark:border-white pl-2 text-neutral-600 dark:text-neutral-400">
+              {savedVerdict.eval.caveat}
+            </p>
+          )}
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setSavedVerdict(null);
+                setShowAnalytics(true);
+              }}
+              className="px-3 py-1.5 bg-black text-white dark:bg-white dark:text-black text-[10px] font-bold uppercase tracking-wider"
+            >
+              Full Analysis →
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Toast */}
-      {toast && (
+      {toast && !savedVerdict && (
         <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 bg-black text-white dark:bg-white dark:text-black text-[11px] font-mono font-bold uppercase tracking-wider border border-black dark:border-white">
           {toast}
         </div>

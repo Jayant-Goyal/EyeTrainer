@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   Download,
   Plus,
   Trash2,
@@ -9,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { EyeSide, SessionRecord, UserProfile } from '../types';
 import { getModeMeta } from '../lib/catalog';
+import { analyzeProfile, evaluateSession, tierBadgeClass } from '../lib/scoreAnalysis';
 import {
   AVATAR_COLORS,
   clearAllData,
@@ -167,6 +169,7 @@ export const AnalyticsModal: React.FC<Props> = ({
   onClose,
 }) => {
   const [eyeFilter, setEyeFilter] = useState<'ALL' | EyeSide>('ALL');
+  const [activeTab, setActiveTab] = useState<'analysis' | 'history'>('analysis');
   const [newName, setNewName] = useState('');
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -184,6 +187,10 @@ export const AnalyticsModal: React.FC<Props> = ({
     () => sessions.filter((s) => s.profileId === activeProfileId && (eyeFilter === 'ALL' || s.eye === eyeFilter)),
     [sessions, activeProfileId, eyeFilter]
   );
+
+  // Full profile analysis ignores eyeFilter for OD/OS symmetry check when filter is ALL,
+  // and scopes per-mode ratings cleanly to the active eye filter.
+  const analysis = useMemo(() => analyzeProfile(profileSessions), [profileSessions]);
 
   const streak = useMemo(() => computeStreakDays(sessions, activeProfileId), [sessions, activeProfileId]);
   const totalMinutes = useMemo(
@@ -365,55 +372,265 @@ export const AnalyticsModal: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Trend Charts */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <MiniLineChart title="Acuity" subtitle="LogMAR (0.0 = 20/20)" points={acuityPoints} lowerIsBetter />
-            <MiniLineChart title="Contrast" subtitle="Pelli-Robson logCS" points={contrastPoints} />
-            <MiniLineChart title="Gabor" subtitle="Threshold % contrast" points={gaborPoints} lowerIsBetter unit="%" />
+          {/* Tab Switch: Analysis vs Charts & History */}
+          <div className="grid grid-cols-2 border border-black dark:border-white divide-x divide-black dark:divide-white" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'analysis'}
+              onClick={() => setActiveTab('analysis')}
+              className={`py-2.5 px-4 text-xs font-mono font-bold uppercase tracking-widest inline-flex items-center justify-center gap-2 transition ${
+                activeTab === 'analysis'
+                  ? 'bg-black text-white dark:bg-white dark:text-black'
+                  : 'hover:bg-neutral-100 dark:hover:bg-neutral-900'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5" />
+              01 // Score Analysis
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'history'}
+              onClick={() => setActiveTab('history')}
+              className={`py-2.5 px-4 text-xs font-mono font-bold uppercase tracking-widest inline-flex items-center justify-center gap-2 transition ${
+                activeTab === 'history'
+                  ? 'bg-black text-white dark:bg-white dark:text-black'
+                  : 'hover:bg-neutral-100 dark:hover:bg-neutral-900'
+              }`}
+            >
+              <TrendingUp className="w-3.5 h-3.5" />
+              02 // Charts &amp; Log
+            </button>
           </div>
 
-          {/* History Ledger */}
-          <div className="space-y-2">
-            <div className="text-[10px] font-mono font-bold uppercase tracking-[0.25em] text-neutral-500">Session Ledger</div>
-            {profileSessions.length === 0 ? (
-              <div className="border border-dashed border-neutral-500 p-8 text-center text-xs font-mono uppercase tracking-widest text-neutral-500">
-                Empty Ledger
+          {activeTab === 'analysis' && (
+            <div className="space-y-5">
+              {/* Overall Verdict Banner */}
+              <div className="border-2 border-black dark:border-white p-5 bg-white dark:bg-neutral-950 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">
+                      VERDICT // {eyeFilter === 'ALL' ? 'ALL EYES' : eyeFilter}
+                    </div>
+                    <h3 className="text-xl font-black uppercase tracking-tight">{analysis.overallHeadline}</h3>
+                    <p className="text-xs font-mono text-neutral-600 dark:text-neutral-400 max-w-2xl">
+                      {analysis.overallSummary}
+                    </p>
+                  </div>
+                  <span
+                    className={`px-3 py-1.5 text-xs font-mono font-black uppercase tracking-wider shrink-0 ${
+                      analysis.counts.flagged > 0
+                        ? tierBadgeClass('flagged')
+                        : analysis.counts.below > 0
+                          ? tierBadgeClass('below')
+                          : analysis.totalScored > 0 && analysis.counts.good + analysis.counts.exceptional >= Math.ceil(analysis.totalScored * 0.6)
+                            ? tierBadgeClass('exceptional')
+                            : tierBadgeClass('typical')
+                    }`}
+                  >
+                    {analysis.overallBadge}
+                  </span>
+                </div>
+
+                {analysis.totalScored > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-2 border-t border-neutral-300 dark:border-neutral-800 text-[10px] font-mono uppercase">
+                    <span className="px-2 py-0.5 bg-black text-white dark:bg-white dark:text-black font-bold">
+                      EXC: {analysis.counts.exceptional}
+                    </span>
+                    <span className="px-2 py-0.5 bg-neutral-800 text-white dark:bg-neutral-200 dark:text-black font-bold">
+                      STRONG: {analysis.counts.good}
+                    </span>
+                    <span className="px-2 py-0.5 border border-black dark:border-white">
+                      FAIR: {analysis.counts.typical}
+                    </span>
+                    <span className="px-2 py-0.5 border border-dashed border-black dark:border-white">
+                      BELOW: {analysis.counts.below}
+                    </span>
+                    <span className="px-2 py-0.5 border-2 border-dashed border-black dark:border-white font-black">
+                      REVIEW: {analysis.counts.flagged}
+                    </span>
+                  </div>
+                )}
               </div>
-            ) : (
-              <div className="overflow-x-auto border border-black dark:border-white">
-                <table className="w-full text-left text-xs font-mono">
-                  <thead className="bg-black text-white dark:bg-white dark:text-black uppercase text-[10px] tracking-wider">
-                    <tr>
-                      <th className="py-2.5 px-3">Date</th>
-                      <th className="py-2.5 px-3">Mode</th>
-                      <th className="py-2.5 px-3">Eye</th>
-                      <th className="py-2.5 px-3">Result</th>
-                      <th className="py-2.5 px-3">Acc</th>
-                      <th className="py-2.5 px-3">Dist</th>
-                      <th className="py-2.5 px-3">Notes</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-neutral-300 dark:divide-neutral-800">
-                    {profileSessions.slice(0, 40).map((s) => (
-                      <tr key={s.id} className="hover:bg-neutral-100 dark:hover:bg-neutral-900">
-                        <td className="py-2 px-3 whitespace-nowrap text-neutral-500">
-                          {new Date(s.timestamp).toLocaleDateString()} {new Date(s.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </td>
-                        <td className="py-2 px-3 font-bold">{getModeMeta(s.mode)?.shortTitle ?? s.mode}</td>
-                        <td className="py-2 px-3">[{s.eye}]</td>
-                        <td className="py-2 px-3 font-bold">{s.primaryMetricDisplay}</td>
-                        <td className="py-2 px-3">{s.accuracyPct !== undefined ? `${s.accuracyPct}%` : '—'}</td>
-                        <td className="py-2 px-3 text-neutral-500">{s.distanceMeters.toFixed(1)}M</td>
-                        <td className="py-2 px-3 text-neutral-500 max-w-[160px] truncate" title={s.notes || ''}>
-                          {s.notes || '—'}
-                        </td>
-                      </tr>
+
+              {/* Inter-Eye Symmetry (OD vs OS) */}
+              {eyeFilter === 'ALL' && analysis.asymmetry.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[10px] font-mono font-bold uppercase tracking-[0.25em] text-neutral-500">
+                    Inter-Eye Symmetry (OD vs OS)
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {analysis.asymmetry.map((note) => (
+                      <div
+                        key={note.mode}
+                        className={`p-3.5 text-xs font-mono space-y-1 ${
+                          note.flagged
+                            ? 'border-2 border-dashed border-black dark:border-white bg-neutral-100 dark:bg-neutral-900'
+                            : 'border border-black dark:border-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold uppercase">{note.title}</span>
+                          <span className={`px-1.5 py-0.5 text-[10px] font-bold uppercase ${note.flagged ? tierBadgeClass('flagged') : tierBadgeClass('good')}`}>
+                            {note.flagged ? 'ASYMMETRY' : 'BALANCED'}
+                          </span>
+                        </div>
+                        <div className="text-[11px]">
+                          OD: <strong>{note.odDisplay}</strong> · OS: <strong>{note.osDisplay}</strong> · Δ {note.deltaText}
+                        </div>
+                        <div className="text-[10px] text-neutral-600 dark:text-neutral-400">{note.message}</div>
+                      </div>
                     ))}
-                  </tbody>
-                </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Per-Mode Scorecard */}
+              {analysis.modeAnalyses.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[10px] font-mono font-bold uppercase tracking-[0.25em] text-neutral-500">
+                    Per-Mode Breakdown
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {analysis.modeAnalyses.map((m) => (
+                      <div
+                        key={m.mode}
+                        className="border border-black dark:border-white p-4 bg-white dark:bg-neutral-950 flex flex-col justify-between gap-3"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-mono font-black uppercase tracking-tight">
+                                {m.title}
+                              </div>
+                              <div className="text-[10px] font-mono text-neutral-500">
+                                {m.evaluation.referenceRange} · {m.count} run{m.count === 1 ? '' : 's'}
+                              </div>
+                            </div>
+                            <span className={`px-2 py-0.5 text-[10px] font-mono font-bold uppercase shrink-0 ${tierBadgeClass(m.evaluation.tier)}`}>
+                              {m.evaluation.badge}
+                            </span>
+                          </div>
+
+                          <div className="text-sm font-mono font-bold">
+                            {m.evaluation.headline}
+                          </div>
+                          <p className="text-[11px] font-mono text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                            {m.evaluation.summary}
+                          </p>
+                          {m.evaluation.caveat && (
+                            <p className="text-[10px] font-mono border-l-2 border-black dark:border-white pl-2 text-neutral-600 dark:text-neutral-400">
+                              NOTE: {m.evaluation.caveat}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-neutral-300 dark:border-neutral-800 text-[10px] font-mono uppercase">
+                          <span>
+                            BEST: <strong>{m.bestDisplay}</strong> · EYE: <strong>{m.latest.eye}</strong>
+                          </span>
+                          <span className="font-bold">
+                            {m.trend === 'improving'
+                              ? `↑ IMPROVING${m.deltaLabel ? ` (${m.deltaLabel})` : ''}`
+                              : m.trend === 'declining'
+                                ? `↓ DECLINING${m.deltaLabel ? ` (${m.deltaLabel})` : ''}`
+                                : m.trend === 'steady'
+                                  ? '→ STEADY'
+                                  : '• BASELINE'}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Actionable Takeaways */}
+              {analysis.recommendations.length > 0 && (
+                <div className="border border-black dark:border-white p-4 bg-neutral-100 dark:bg-neutral-900 space-y-2">
+                  <div className="text-[10px] font-mono font-bold uppercase tracking-[0.25em]">
+                    Recommended Next Steps
+                  </div>
+                  <ul className="space-y-1.5 text-xs font-mono list-disc pl-4">
+                    {analysis.recommendations.map((rec, i) => (
+                      <li key={i}>{rec}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="text-[10px] font-mono text-neutral-500 border-t border-dashed border-neutral-400 dark:border-neutral-700 pt-3">
+                DISCLAIMER: Reference ranges reflect typical healthy adult norms on standardized clinical instruments. Screen brightness, glare, calibration, distance, and pixel pitch affect results. OptiPair is an educational screening/training tool — not a medical diagnosis.
               </div>
-            )}
-          </div>
+            </div>
+          )}
+
+          {activeTab === 'history' && (
+            <>
+              {/* Trend Charts */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <MiniLineChart title="Acuity" subtitle="LogMAR (0.0 = 20/20)" points={acuityPoints} lowerIsBetter />
+                <MiniLineChart title="Contrast" subtitle="Pelli-Robson logCS" points={contrastPoints} />
+                <MiniLineChart title="Gabor" subtitle="Threshold % contrast" points={gaborPoints} lowerIsBetter unit="%" />
+              </div>
+
+              {/* History Ledger */}
+              <div className="space-y-2">
+                <div className="text-[10px] font-mono font-bold uppercase tracking-[0.25em] text-neutral-500">Session Ledger</div>
+                {profileSessions.length === 0 ? (
+                  <div className="border border-dashed border-neutral-500 p-8 text-center text-xs font-mono uppercase tracking-widest text-neutral-500">
+                    Empty Ledger
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto border border-black dark:border-white">
+                    <table className="w-full text-left text-xs font-mono">
+                      <thead className="bg-black text-white dark:bg-white dark:text-black uppercase text-[10px] tracking-wider">
+                        <tr>
+                          <th className="py-2.5 px-3">Date</th>
+                          <th className="py-2.5 px-3">Mode</th>
+                          <th className="py-2.5 px-3">Eye</th>
+                          <th className="py-2.5 px-3">Result</th>
+                          <th className="py-2.5 px-3">Rating</th>
+                          <th className="py-2.5 px-3">Acc</th>
+                          <th className="py-2.5 px-3">Dist</th>
+                          <th className="py-2.5 px-3">Notes</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-300 dark:divide-neutral-800">
+                        {profileSessions.slice(0, 40).map((s) => {
+                          const ev = evaluateSession(s);
+                          return (
+                            <tr key={s.id} className="hover:bg-neutral-100 dark:hover:bg-neutral-900">
+                              <td className="py-2 px-3 whitespace-nowrap text-neutral-500">
+                                {new Date(s.timestamp).toLocaleDateString()} {new Date(s.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              </td>
+                              <td className="py-2 px-3 font-bold">{getModeMeta(s.mode)?.shortTitle ?? s.mode}</td>
+                              <td className="py-2 px-3">[{s.eye}]</td>
+                              <td className="py-2 px-3 font-bold">{s.primaryMetricDisplay}</td>
+                              <td className="py-2 px-3 whitespace-nowrap">
+                                <span
+                                  className={`px-1.5 py-0.5 text-[9px] font-bold uppercase ${tierBadgeClass(ev.tier)}`}
+                                  title={ev.summary}
+                                >
+                                  {ev.badge}
+                                </span>
+                              </td>
+                              <td className="py-2 px-3">{s.accuracyPct !== undefined ? `${s.accuracyPct}%` : '—'}</td>
+                              <td className="py-2 px-3 text-neutral-500">{s.distanceMeters.toFixed(1)}M</td>
+                              <td className="py-2 px-3 text-neutral-500 max-w-[160px] truncate" title={s.notes || ev.caveat || ''}>
+                                {s.notes || ev.caveat || '—'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
 
           {/* Export / Import */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-black dark:border-white">
