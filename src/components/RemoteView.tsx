@@ -669,7 +669,7 @@ export const RemoteView: React.FC<Props> = ({
               </select>
             </div>
             {[
-              { label: 'SIZE', key: 'fontSizePx', min: 12, max: 160, step: 1, val: `${snapshot.legibility.fontSizePx}PX` },
+              { label: 'SIZE', key: 'fontSizePx', min: 2, max: 160, step: 1, val: `${snapshot.legibility.fontSizePx}PX` },
               { label: 'TRACKING', key: 'letterSpacingEm', min: -0.05, max: 0.4, step: 0.01, val: `${snapshot.legibility.letterSpacingEm.toFixed(2)}EM` },
               { label: 'LEADING', key: 'lineHeight', min: 1.0, max: 2.2, step: 0.05, val: snapshot.legibility.lineHeight.toFixed(2) },
               { label: 'BLUR', key: 'blurPx', min: 0, max: 8, step: 0.2, val: `${snapshot.legibility.blurPx.toFixed(1)}PX` },

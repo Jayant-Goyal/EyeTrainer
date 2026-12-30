@@ -84,10 +84,10 @@ interface DuochromeProps {
 
 export const DuochromeChart: React.FC<DuochromeProps> = ({ optotypeSizePx }) => {
   const letters = ['O', 'C', 'H'];
-  const clamped = Math.max(12, Math.min(96, optotypeSizePx));
+  const clamped = Math.max(1, Math.min(120, optotypeSizePx));
 
   return (
-    <div className="grid grid-cols-2 w-full max-w-2xl rounded-2xl overflow-hidden shadow-lg border border-slate-200">
+    <div className="grid grid-cols-2 w-full max-w-2xl overflow-hidden border-2 border-black">
       {/* Red side — luminance-matched (#d62424, L ≈ 0.157) */}
       <div
         className="flex flex-col items-center justify-center gap-6 py-14 px-6"

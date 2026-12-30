@@ -134,6 +134,28 @@ export function optotypeHeightPx(logMAR: number, distanceMeters: number, pxPerMm
 }
 
 /**
+ * Minimum viewing distance (meters) needed so a 5-arcminute optotype at `logMAR`
+ * spans at least `minPhysPx` hardware pixels on the current display.
+ */
+export function minDistanceForOptotypePx(
+  logMAR: number,
+  pxPerMm: number,
+  dpr: number,
+  minPhysPx = 5
+): number {
+  const denom = pxPerMm * 5 * 1000 * TAN_1_ARCMIN * Math.pow(10, logMAR);
+  if (denom <= 0 || dpr <= 0) return 3.0;
+  return (minPhysPx / dpr) / denom;
+}
+
+/**
+ * Rounds a minimum recommended distance up to the nearest 0.5 m (capped at 6.0 m).
+ */
+export function recommendedDistanceStep(minMeters: number): number {
+  return clamp(Math.ceil(minMeters * 2) / 2, 0.5, 6.0);
+}
+
+/**
  * Converts physical pixels per degree of visual angle at viewing distance.
  */
 export function pxPerDegree(distanceMeters: number, pxPerMm: number): number {

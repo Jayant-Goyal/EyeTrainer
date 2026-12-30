@@ -27,9 +27,10 @@ export const DitheredContrastCanvas: React.FC<Props> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const padX = Math.max(24, fontSizePx * 0.45);
-    const cssW = Math.max(120, Math.min(900, Math.round(text.length * fontSizePx * 0.86 + padX * 2)));
-    const cssH = Math.max(80, Math.min(360, Math.round(fontSizePx * 1.45)));
+    const safeFontPx = Math.max(1, fontSizePx);
+    const padX = Math.max(10, safeFontPx * 0.45);
+    const cssW = Math.max(40, Math.min(960, Math.round(text.length * safeFontPx * 0.86 + padX * 2)));
+    const cssH = Math.max(28, Math.min(400, Math.round(safeFontPx * 1.5)));
     const w = Math.round(cssW * dpr);
     const h = Math.round(cssH * dpr);
 
@@ -53,16 +54,17 @@ export const DitheredContrastCanvas: React.FC<Props> = ({
     mctx.fillStyle = '#ffffff';
     mctx.textAlign = 'center';
     mctx.textBaseline = 'middle';
-    mctx.font = `700 ${Math.round(fontSizePx * dpr)}px ${cssFamily}`;
-    const letterGap = fontSizePx * 0.18 * dpr;
+    const canvasFontPx = Math.max(1, safeFontPx * dpr);
+    mctx.font = `700 ${canvasFontPx.toFixed(2)}px ${cssFamily}`;
+    const letterGap = safeFontPx * 0.18 * dpr;
     if (text.length === 1) {
-      mctx.fillText(text, w / 2, h / 2 + fontSizePx * 0.03 * dpr);
+      mctx.fillText(text, w / 2, h / 2 + safeFontPx * 0.03 * dpr);
     } else {
       const totalSpan = text.split('').reduce((acc, ch) => acc + mctx.measureText(ch).width, 0) + letterGap * (text.length - 1);
       let curX = (w - totalSpan) / 2;
       for (const ch of text) {
         const cw = mctx.measureText(ch).width;
-        mctx.fillText(ch, curX + cw / 2, h / 2 + fontSizePx * 0.03 * dpr);
+        mctx.fillText(ch, curX + cw / 2, h / 2 + safeFontPx * 0.03 * dpr);
         curX += cw + letterGap;
       }
     }
@@ -97,11 +99,15 @@ export const DitheredContrastCanvas: React.FC<Props> = ({
             r = Math.imul(r ^ (r >>> 13), 1274126177);
             const u = ((r ^ (r >>> 16)) >>> 0) / 4294967296;
             const target = u < pair.ditherProbLo ? loB : hiB;
-            // Respect anti-aliased edge coverage probabilistically so edges never leak
-            let r2 = seed ^ Math.imul(x + 997, 2246822519) ^ Math.imul(y + 313, 3266489917);
-            r2 = Math.imul(r2 ^ (r2 >>> 15), 668265263);
-            const u2 = ((r2 ^ (r2 >>> 13)) >>> 0) / 4294967296;
-            val = u2 < alpha ? target : bgB;
+            // Use stochastic edge coverage only for sub-1/255 differences so tiny high-contrast letters stay sharp
+            if (Math.abs(target - bgB) <= 1 && Math.abs(loB - bgB) <= 1) {
+              let r2 = seed ^ Math.imul(x + 997, 2246822519) ^ Math.imul(y + 313, 3266489917);
+              r2 = Math.imul(r2 ^ (r2 >>> 15), 668265263);
+              const u2 = ((r2 ^ (r2 >>> 13)) >>> 0) / 4294967296;
+              val = u2 < alpha ? target : bgB;
+            } else {
+              val = Math.round(bgB + (target - bgB) * alpha);
+            }
           } else {
             val = Math.round(bgB + (pair.fgByte - bgB) * alpha);
           }

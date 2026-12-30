@@ -220,7 +220,7 @@ export const DisplayModeControls: React.FC<Props> = ({
             {FONT_PRESETS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
           </select>
           {[
-            { label: 'SIZE', key: 'fontSizePx', min: 10, max: 160, step: 1, val: `${legibility.fontSizePx}PX` },
+            { label: 'SIZE', key: 'fontSizePx', min: 2, max: 160, step: 1, val: `${legibility.fontSizePx}PX` },
             { label: 'WEIGHT', key: 'fontWeight', min: 400, max: 800, step: 100, val: String(legibility.fontWeight) },
             { label: 'TRACKING', key: 'letterSpacingEm', min: -0.05, max: 0.4, step: 0.01, val: `${legibility.letterSpacingEm.toFixed(2)}EM` },
             { label: 'LEADING', key: 'lineHeight', min: 1.0, max: 2.2, step: 0.05, val: legibility.lineHeight.toFixed(2) },
@@ -289,10 +289,18 @@ export const DisplayModeControls: React.FC<Props> = ({
               <button key={s} onClick={() => onPatch('astigmatism', { subMode: s })} className={btnToggle(astigmatism.subMode === s)}>{s}</button>
             ))}
           </div>
-          {astigmatism.subMode === 'clock' && (
+          {astigmatism.subMode === 'clock' ? (
             <button onClick={() => onPatch('astigmatism', { highlightedHour: null })} className="w-full py-2 border border-neutral-400 dark:border-neutral-700 text-[11px] uppercase">
               Clear Hour
             </button>
+          ) : (
+            <div>
+              <div className="flex justify-between text-[10px] mb-1">
+                <span className="text-neutral-500">SIZE (LOGMAR)</span>
+                <span className="font-bold">{astigmatism.duoLogMAR.toFixed(1)}</span>
+              </div>
+              <input type="range" min={-0.1} max={1.0} step={0.1} value={astigmatism.duoLogMAR} onChange={(e) => onPatch('astigmatism', { duoLogMAR: Number(e.target.value) })} className="opti-slider w-full" />
+            </div>
           )}
         </div>
       )}
@@ -418,6 +426,13 @@ export const DisplayModeControls: React.FC<Props> = ({
           </div>
           <div>
             <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">PATCH SIZE</span>
+              <span>{gabor.sizeDeg.toFixed(1)}°</span>
+            </div>
+            <input type="range" min={1} max={8} step={0.5} value={gabor.sizeDeg} onChange={(e) => onPatch('gabor', { sizeDeg: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
               <span className="text-neutral-500">FLASH</span>
               <span>{gabor.flashMs === 0 ? 'STEADY' : `${gabor.flashMs}MS`}</span>
             </div>
@@ -436,6 +451,13 @@ export const DisplayModeControls: React.FC<Props> = ({
             {(['flanked', 'span'] as const).map((m) => (
               <button key={m} onClick={() => onPatch('crowding', { mode: m })} className={btnToggle(crowding.mode === m)}>{m}</button>
             ))}
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">SIZE (LOGMAR)</span>
+              <span>{crowding.logMAR.toFixed(1)}</span>
+            </div>
+            <input type="range" min={-0.3} max={1.0} step={0.1} value={crowding.logMAR} onChange={(e) => onPatch('crowding', { logMAR: Number(e.target.value) })} className="opti-slider w-full" />
           </div>
           {crowding.mode === 'flanked' ? (
             <div>

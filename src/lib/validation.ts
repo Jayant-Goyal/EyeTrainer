@@ -218,7 +218,7 @@ export function sanitizeConfigPatch(
       if (text !== undefined) safe.text = text;
       if (typeof raw.script === 'string' && SCRIPT_IDS.has(raw.script)) safe.script = raw.script;
       if (typeof raw.fontPreset === 'string' && FONT_IDS.has(raw.fontPreset)) safe.fontPreset = raw.fontPreset;
-      const sz = asFiniteNum(raw.fontSizePx, 8, 200);
+      const sz = asFiniteNum(raw.fontSizePx, 2, 200);
       if (sz !== undefined) safe.fontSizePx = Math.round(sz);
       const fw = asFiniteNum(raw.fontWeight, 400, 800);
       if (fw !== undefined) safe.fontWeight = Math.round(fw / 100) * 100;

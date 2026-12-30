@@ -10,7 +10,12 @@ import {
   PeripheralConfig,
   SaccadesConfig,
 } from '../../types';
-import { optotypeHeightPx, pxPerDegree } from '../../lib/calibration';
+import {
+  minDistanceForOptotypePx,
+  optotypeHeightPx,
+  pxPerDegree,
+  recommendedDistanceStep,
+} from '../../lib/calibration';
 import { FONT_PRESETS } from '../../lib/catalog';
 import { GaborPatchCanvas } from '../optotypes/GaborPatchCanvas';
 import { LetterOptotype } from '../optotypes/OptotypeGlyph';
@@ -127,12 +132,20 @@ export const AccommodativeDisplayView: React.FC<{
   phase: 'display' | 'remote' | 'wait';
   currentChar: string;
   rep: number;
-}> = ({ config, calibration, phase, currentChar, rep }) => {
-  const heightPx = Math.max(28, Math.min(180, optotypeHeightPx(config.logMAR, calibration.distanceMeters, calibration.pxPerMm)));
+  onSetDistance?: (meters: number) => void;
+}> = ({ config, calibration, phase, currentChar, rep, onSetDistance }) => {
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const rawPx = optotypeHeightPx(config.logMAR, calibration.distanceMeters, calibration.pxPerMm);
+  const heightPx = Math.max(1, Math.min(180, rawPx));
+  const physPx = rawPx * dpr;
+  const isPixelLimited = physPx < 7;
+  const recDist = recommendedDistanceStep(
+    minDistanceForOptotypePx(config.logMAR, calibration.pxPerMm, dpr, 7)
+  );
 
   return (
     <div
-      className={`flex flex-col items-center justify-center w-full h-full px-6 py-10 transition-colors duration-200 ${
+      className={`flex flex-col items-center justify-center w-full h-full px-6 py-10 pb-20 relative transition-colors duration-200 ${
         phase === 'display' ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-400'
       }`}
     >
@@ -159,6 +172,30 @@ export const AccommodativeDisplayView: React.FC<{
           <p className="text-[11px] font-mono text-neutral-400">Hold until prompt returns</p>
         </div>
       )}
+
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 max-w-[95%]">
+        {isPixelLimited && phase === 'display' && (
+          <div className="flex flex-wrap items-center justify-center gap-2 px-3 py-1 bg-black text-white border border-black text-[10px] font-mono uppercase tracking-wider">
+            <span>PIXEL LIMIT ({physPx.toFixed(1)}/7 PX) · STEP BACK ≥ {recDist.toFixed(1)}M</span>
+            {onSetDistance && recDist > calibration.distanceMeters + 0.1 && (
+              <button
+                type="button"
+                onClick={() => onSetDistance(recDist)}
+                className="px-1.5 py-0.5 bg-white text-black font-bold hover:opacity-80"
+              >
+                SET {recDist.toFixed(1)}M
+              </button>
+            )}
+          </div>
+        )}
+        <div className={`px-4 py-1.5 text-xs font-mono border ${
+          phase === 'display'
+            ? 'bg-white border-black text-black'
+            : 'bg-black border-neutral-600 text-neutral-300'
+        }`}>
+          LOGMAR {config.logMAR.toFixed(1)} / {rawPx.toFixed(1)}PX / DIST {calibration.distanceMeters.toFixed(1)}M
+        </div>
+      </div>
     </div>
   );
 };
@@ -215,8 +252,8 @@ export const PeripheralDisplayView: React.FC<{
         </div>
       )}
 
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-slate-900/90 border border-slate-700 text-xs text-slate-300">
-        Keep eyes locked on the green + cross · Exposure {config.exposureMs} ms
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-1.5 bg-black border border-neutral-700 text-[11px] font-mono uppercase tracking-wider text-neutral-300">
+        FIXATE WHITE + CROSS / EXPOSURE {config.exposureMs}MS
       </div>
     </div>
   );
@@ -227,14 +264,18 @@ export const GaborDisplayView: React.FC<{
   calibration: CalibrationData;
   visible?: boolean;
 }> = ({ config, calibration, visible = true }) => {
+  const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
   const ppd = pxPerDegree(calibration.distanceMeters, calibration.pxPerMm);
-  const sizePx = Math.max(180, Math.min(380, ppd * config.sizeDeg));
+  const rawSizePx = ppd * config.sizeDeg;
+  const sizePx = Math.max(16, Math.min(420, rawSizePx));
   // Exact spatial cycles across patch diameter (cpd * degrees)
-  const cyclesPerPatch = Math.max(2, Math.min(48, config.spatialFreqCpd * config.sizeDeg));
+  const cyclesPerPatch = Math.max(1, Math.min(48, config.spatialFreqCpd * config.sizeDeg));
+  const physDim = sizePx * dpr;
+  const isAliasing = cyclesPerPatch * 2 > physDim;
 
   return (
     <div
-      className="flex flex-col items-center justify-center w-full h-full px-6 py-10 relative"
+      className="flex flex-col items-center justify-center w-full h-full px-6 py-10 pb-20 relative"
       style={{ backgroundColor: '#bcbcbc' }}
     >
       {visible ? (
@@ -246,14 +287,23 @@ export const GaborDisplayView: React.FC<{
           subBitDither={config.subBitDither}
         />
       ) : (
-        <div className="w-2.5 h-2.5 rounded-full bg-slate-600" />
+        <div className="w-2.5 h-2.5 bg-neutral-700" />
       )}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-3 px-4 py-1.5 rounded-full bg-slate-900/80 text-white text-xs font-mono">
-        <span>Contrast <strong>{config.contrastPct.toFixed(2)}%</strong></span>
-        <span>·</span>
-        <span>{config.spatialFreqCpd.toFixed(1)} cpd</span>
-        {config.subBitDither && config.contrastPct < 1.5 && <span>· Sub-bit dither</span>}
-        {config.flashMs > 0 && <span>· {config.flashMs}ms</span>}
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 max-w-[95%]">
+        {isAliasing && (
+          <div className="px-3 py-1 bg-black text-white border border-black text-[10px] font-mono uppercase tracking-wider">
+            NYQUIST LIMIT — LOWER CPD OR INCREASE DISTANCE / SIZE
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-center gap-3 px-4 py-1.5 bg-black text-white border border-black text-xs font-mono">
+          <span>CONTRAST <strong>{config.contrastPct.toFixed(2)}%</strong></span>
+          <span>/</span>
+          <span>{config.spatialFreqCpd.toFixed(1)} CPD</span>
+          <span>/</span>
+          <span>{config.sizeDeg.toFixed(1)}° ({Math.round(sizePx)}PX)</span>
+          {config.subBitDither && config.contrastPct < 1.5 && <span>/ DITHER</span>}
+          {config.flashMs > 0 && <span>/ {config.flashMs}MS</span>}
+        </div>
       </div>
     </div>
   );
@@ -264,34 +314,58 @@ export const CrowdingDisplayView: React.FC<{
   calibration: CalibrationData;
   visible: boolean;
   displayText: string;
-}> = ({ config, calibration, visible, displayText }) => {
-  const heightPx = Math.max(24, Math.min(110, optotypeHeightPx(config.logMAR, calibration.distanceMeters, calibration.pxPerMm)));
+  onSetDistance?: (meters: number) => void;
+}> = ({ config, calibration, visible, displayText, onSetDistance }) => {
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const rawPx = optotypeHeightPx(config.logMAR, calibration.distanceMeters, calibration.pxPerMm);
+  const heightPx = Math.max(1, Math.min(160, rawPx));
+  const physPx = rawPx * dpr;
+  const isPixelLimited = physPx < 7;
+  const recDist = recommendedDistanceStep(
+    minDistanceForOptotypePx(config.logMAR, calibration.pxPerMm, dpr, 7)
+  );
   const chars = displayText.split('');
 
   return (
-    <div className="flex flex-col items-center justify-center w-full h-full bg-white text-slate-900 px-6 py-10 relative">
+    <div className="flex flex-col items-center justify-center w-full h-full bg-white text-slate-900 px-6 py-10 pb-20 relative">
       {visible ? (
         config.mode === 'flanked' && chars.length >= 3 ? (
           <div
             className="flex items-center justify-center"
-            style={{ gap: `${Math.round(heightPx * (config.flankerSpacing - 0.65))}px` }}
+            style={{ gap: `${Math.max(0, heightPx * (config.flankerSpacing - 0.65))}px` }}
           >
             <LetterOptotype char={chars[0]} sizePx={heightPx} color="#64748b" />
             <LetterOptotype char={chars[1]} sizePx={heightPx} color="#0f172a" />
             <LetterOptotype char={chars[2]} sizePx={heightPx} color="#64748b" />
           </div>
         ) : (
-          <div className="font-optotype tracking-[0.18em] text-slate-900" style={{ fontSize: `${heightPx * 1.15}px` }}>
+          <div className="font-optotype tracking-[0.18em] text-slate-900 leading-none" style={{ fontSize: `${heightPx / 0.72}px` }}>
             {displayText}
           </div>
         )
       ) : (
-        <div className="w-4 h-4 rounded-full bg-slate-300" />
+        <div className="w-3 h-3 bg-neutral-400" />
       )}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-xs font-mono text-slate-600">
-        {config.mode === 'flanked'
-          ? `Identify the CENTER letter · Spacing ${config.flankerSpacing.toFixed(1)}×`
-          : `Span Flash · ${config.spanLength} chars · ${config.exposureMs} ms`}
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 max-w-[95%]">
+        {isPixelLimited && (
+          <div className="flex flex-wrap items-center justify-center gap-2 px-3 py-1 bg-black text-white border border-black text-[10px] font-mono uppercase tracking-wider">
+            <span>PIXEL LIMIT ({physPx.toFixed(1)}/7 PX) · STEP BACK ≥ {recDist.toFixed(1)}M</span>
+            {onSetDistance && recDist > calibration.distanceMeters + 0.1 && (
+              <button
+                type="button"
+                onClick={() => onSetDistance(recDist)}
+                className="px-1.5 py-0.5 bg-white text-black font-bold hover:opacity-80"
+              >
+                SET {recDist.toFixed(1)}M
+              </button>
+            )}
+          </div>
+        )}
+        <div className="px-4 py-1.5 bg-white border border-black text-xs font-mono text-black text-center">
+          {config.mode === 'flanked'
+            ? `CENTER LETTER / SPACING ${config.flankerSpacing.toFixed(2)}× / LOGMAR ${config.logMAR.toFixed(1)} (${rawPx.toFixed(1)}PX)`
+            : `SPAN ${config.spanLength} CHARS / ${config.exposureMs}MS / LOGMAR ${config.logMAR.toFixed(1)} (${rawPx.toFixed(1)}PX)`}
+        </div>
       </div>
     </div>
   );
@@ -437,8 +511,8 @@ export const FlashMemoryDisplayView: React.FC<{
           <span className="text-[11px] font-mono uppercase tracking-wider">Fixate center · Enter flashed text</span>
         </div>
       )}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-xs font-mono text-slate-600">
-        {config.contentType.toUpperCase()} · Flash {config.exposureMs} ms
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-1.5 bg-white border border-black text-xs font-mono text-black uppercase">
+        {config.contentType} / FLASH {config.exposureMs}MS
       </div>
     </div>
   );

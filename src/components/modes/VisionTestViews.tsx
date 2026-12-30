@@ -15,9 +15,11 @@ import {
   logMARToDecimal,
   logMARToSnellen20,
   logMARToSnellen6,
+  minDistanceForOptotypePx,
   mmToPx,
   optotypeHeightMm,
   optotypeHeightPx,
+  recommendedDistanceStep,
   wcagContrastRatio,
 } from '../../lib/calibration';
 import { FONT_PRESETS, ISHIHARA_PLATES, JAEGER_LEVELS, SCRIPT_SAMPLES } from '../../lib/catalog';
@@ -31,18 +33,27 @@ export const AcuityDisplayView: React.FC<{
   config: AcuityConfig;
   calibration: CalibrationData;
   currentItems: string[];
-}> = ({ config, calibration, currentItems }) => {
+  onSetDistance?: (meters: number) => void;
+}> = ({ config, calibration, currentItems, onSetDistance }) => {
   const win = useWindowSize();
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const heightPx = optotypeHeightPx(config.logMAR, calibration.distanceMeters, calibration.pxPerMm);
   const heightMm = optotypeHeightMm(config.logMAR, calibration.distanceMeters);
   const isCrowded = config.showCrowdingBars || config.optotypeSet === 'crowded-sloan';
   // Account for 2.3x total footprint when crowding bars wrap the optotype
   const crowdFactor = isCrowded ? 2.35 : 1;
   const maxByScreen = Math.min(win.width * 0.62, win.height * 0.5) / crowdFactor;
-  const clampedPx = Math.max(4, Math.min(heightPx, maxByScreen));
+  const clampedPx = Math.max(1, Math.min(heightPx, maxByScreen));
+  const isGrid5 = config.optotypeSet === 'tumbling-e' || config.optotypeSet === 'landolt-c';
+  const minPhysPx = isGrid5 ? 5 : 7;
+  const physPx = heightPx * dpr;
+  const isPixelLimited = physPx < minPhysPx;
+  const recDist = recommendedDistanceStep(
+    minDistanceForOptotypePx(config.logMAR, calibration.pxPerMm, dpr, minPhysPx)
+  );
 
   return (
-    <div className="flex flex-col items-center justify-center w-full h-full bg-white text-slate-900 px-6 py-10 pb-16 relative overflow-hidden">
+    <div className="flex flex-col items-center justify-center w-full h-full bg-white text-slate-900 px-6 py-10 pb-20 relative overflow-hidden">
       <div className="flex flex-wrap items-center justify-center gap-8 sm:gap-12">
         {currentItems.map((item, idx) => {
           if (config.optotypeSet === 'tumbling-e') {
@@ -77,17 +88,35 @@ export const AcuityDisplayView: React.FC<{
       </div>
 
       {/* Subtle calibrated readout footer */}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-3 px-4 py-1.5 bg-white border border-black text-xs font-mono text-black max-w-[95%]">
-        <span>LOGMAR <strong>{config.logMAR.toFixed(2)}</strong></span>
-        <span>/</span>
-        <span><strong>{logMARToSnellen20(config.logMAR)}</strong> ({logMARToSnellen6(config.logMAR)})</span>
-        <span>/</span>
-        <span>DEC <strong>{logMARToDecimal(config.logMAR)}</strong></span>
-        <span>/</span>
-        <span>{heightMm.toFixed(1)}MM</span>
-        {heightPx > clampedPx + 2 && (
-          <span className="bg-black text-white px-1.5 py-0.5 text-[10px] font-bold uppercase">Capped</span>
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 max-w-[95%]">
+        {isPixelLimited && (
+          <div className="flex flex-wrap items-center justify-center gap-2 px-3 py-1 bg-black text-white border border-black text-[10px] font-mono uppercase tracking-wider">
+            <span>
+              PIXEL LIMIT ({physPx.toFixed(1)}/{minPhysPx} PX) · STEP BACK ≥ {recDist.toFixed(1)}M
+            </span>
+            {onSetDistance && recDist > calibration.distanceMeters + 0.1 && (
+              <button
+                type="button"
+                onClick={() => onSetDistance(recDist)}
+                className="px-1.5 py-0.5 bg-white text-black font-bold hover:opacity-80"
+              >
+                SET {recDist.toFixed(1)}M
+              </button>
+            )}
+          </div>
         )}
+        <div className="flex flex-wrap items-center justify-center gap-3 px-4 py-1.5 bg-white border border-black text-xs font-mono text-black">
+          <span>LOGMAR <strong>{config.logMAR.toFixed(2)}</strong></span>
+          <span>/</span>
+          <span><strong>{logMARToSnellen20(config.logMAR)}</strong> ({logMARToSnellen6(config.logMAR)})</span>
+          <span>/</span>
+          <span>DEC <strong>{logMARToDecimal(config.logMAR)}</strong></span>
+          <span>/</span>
+          <span>{heightMm.toFixed(1)}MM ({heightPx.toFixed(1)}PX)</span>
+          {heightPx > clampedPx + 2 && (
+            <span className="bg-black text-white px-1.5 py-0.5 text-[10px] font-bold uppercase">Capped</span>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -98,15 +127,25 @@ export const ContrastDisplayView: React.FC<{
   calibration: CalibrationData;
   currentText: string;
   visible?: boolean;
-}> = ({ config, calibration, currentText, visible = true }) => {
+  onSetDistance?: (meters: number) => void;
+}> = ({ config, calibration, currentText, visible = true, onSetDistance }) => {
+  const win = useWindowSize();
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const pair = contrastColorPair(config.logCS, config.inverted);
   const preset = FONT_PRESETS.find((f) => f.id === config.fontPreset) ?? FONT_PRESETS[0];
-  const basePx = optotypeHeightPx(config.letterLogMAR, Math.min(2.5, calibration.distanceMeters), calibration.pxPerMm) / 0.72;
-  const sizePx = Math.max(14, Math.min(150, basePx));
+  const capPx = optotypeHeightPx(config.letterLogMAR, calibration.distanceMeters, calibration.pxPerMm);
+  const maxByScreen = Math.min(win.width * 0.65, win.height * 0.52, 240);
+  const basePx = capPx / 0.72;
+  const sizePx = Math.max(1, Math.min(maxByScreen, basePx));
+  const physCapPx = capPx * dpr;
+  const isPixelLimited = physCapPx < 7;
+  const recDist = recommendedDistanceStep(
+    minDistanceForOptotypePx(config.letterLogMAR, calibration.pxPerMm, dpr, 7)
+  );
 
   return (
     <div
-      className="flex flex-col items-center justify-center w-full h-full px-6 py-10 pb-16 relative transition-colors duration-200"
+      className="flex flex-col items-center justify-center w-full h-full px-6 py-10 pb-20 relative transition-colors duration-200"
       style={{ backgroundColor: pair.bg }}
     >
       {visible ? (
@@ -118,28 +157,50 @@ export const ContrastDisplayView: React.FC<{
           subBitDither={config.subBitDither}
         />
       ) : (
-        <div className="w-2.5 h-2.5 rounded-full opacity-35" style={{ backgroundColor: config.inverted ? '#ffffff' : '#000000' }} />
+        <div className="w-2.5 h-2.5 opacity-40" style={{ backgroundColor: config.inverted ? '#ffffff' : '#000000' }} />
       )}
 
-      <div
-        className={`absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-3 px-4 py-1.5 rounded-full text-xs font-mono border max-w-[95%] ${
-          config.inverted
-            ? 'bg-neutral-900/90 border-neutral-700 text-neutral-300'
-            : 'bg-slate-100/95 border-slate-200 text-slate-600'
-        }`}
-      >
-        <span>logCS <strong>{config.logCS.toFixed(2)}</strong></span>
-        <span>·</span>
-        <span>Weber <strong>{pair.contrastPct.toFixed(2)}%</strong></span>
-        <span>·</span>
-        <span>
-          {pair.isSubBit && config.subBitDither
-            ? `Sub-bit dither (${Math.round((1 - pair.ditherProbLo) * 100)}% of 1/255)`
-            : `${pair.deltaSteps}/255 step${pair.atBitLimit ? ' (1-step floor)' : ''}`}
-        </span>
-        <span>·</span>
-        <span>LogMAR {config.letterLogMAR.toFixed(1)}</span>
-        {config.flashMs > 0 && <span>· {config.flashMs}ms</span>}
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 max-w-[95%]">
+        {isPixelLimited && (
+          <div className={`flex flex-wrap items-center justify-center gap-2 px-3 py-1 text-[10px] font-mono uppercase tracking-wider border ${
+            config.inverted ? 'bg-white text-black border-white' : 'bg-black text-white border-black'
+          }`}>
+            <span>
+              PIXEL LIMIT ({physCapPx.toFixed(1)}/7 PX) · STEP BACK ≥ {recDist.toFixed(1)}M
+            </span>
+            {onSetDistance && recDist > calibration.distanceMeters + 0.1 && (
+              <button
+                type="button"
+                onClick={() => onSetDistance(recDist)}
+                className={`px-1.5 py-0.5 font-bold hover:opacity-80 ${
+                  config.inverted ? 'bg-black text-white' : 'bg-white text-black'
+                }`}
+              >
+                SET {recDist.toFixed(1)}M
+              </button>
+            )}
+          </div>
+        )}
+        <div
+          className={`flex flex-wrap items-center justify-center gap-3 px-4 py-1.5 text-xs font-mono border ${
+            config.inverted
+              ? 'bg-neutral-900 border-neutral-500 text-neutral-200'
+              : 'bg-white border-black text-black'
+          }`}
+        >
+          <span>LOGCS <strong>{config.logCS.toFixed(2)}</strong></span>
+          <span>/</span>
+          <span>WEBER <strong>{pair.contrastPct.toFixed(2)}%</strong></span>
+          <span>/</span>
+          <span>
+            {pair.isSubBit && config.subBitDither
+              ? `DITHER ${Math.round((1 - pair.ditherProbLo) * 100)}% OF 1/255`
+              : `${pair.deltaSteps}/255${pair.atBitLimit ? ' FLOOR' : ''}`}
+          </span>
+          <span>/</span>
+          <span>LOGMAR {config.letterLogMAR.toFixed(1)} ({capPx.toFixed(1)}PX)</span>
+          {config.flashMs > 0 && <span>/ {config.flashMs}MS</span>}
+        </div>
       </div>
     </div>
   );
@@ -238,8 +299,10 @@ export const AstigmatismDisplayView: React.FC<{
   onSelectHour?: (hour: number) => void;
 }> = ({ config, calibration, onSelectHour }) => {
   const win = useWindowSize();
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const dialSize = Math.min(440, Math.max(240, Math.min(win.width * 0.78, win.height * 0.6)));
   const duoPx = optotypeHeightPx(config.duoLogMAR, calibration.distanceMeters, calibration.pxPerMm);
+  const duoPixelLimited = duoPx * dpr < 7;
 
   return (
     <div className="flex flex-col items-center justify-center w-full h-full bg-white text-slate-900 px-6 py-10 gap-5">
@@ -271,6 +334,16 @@ export const AstigmatismDisplayView: React.FC<{
           <p className="text-sm font-medium text-slate-700 text-center max-w-lg">
             Which luminance-matched background shows sharper, blacker letters — <strong>Red</strong>, <strong>Green</strong>, or <strong>Equal</strong>?
           </p>
+          <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono">
+            <span className="px-2.5 py-1 border border-black bg-white">
+              LOGMAR {config.duoLogMAR.toFixed(1)} / {duoPx.toFixed(1)}PX
+            </span>
+            {duoPixelLimited && (
+              <span className="px-2.5 py-1 bg-black text-white uppercase">
+                Pixel limit — increase distance or size
+              </span>
+            )}
+          </div>
         </>
       )}
     </div>
@@ -281,6 +354,7 @@ export const NearReadingDisplayView: React.FC<{
   config: NearReadingConfig;
   calibration: CalibrationData;
 }> = ({ config, calibration }) => {
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const level = JAEGER_LEVELS[Math.max(0, Math.min(JAEGER_LEVELS.length - 1, config.jaegerIndex))];
   const preset = FONT_PRESETS.find((f) => f.id === config.fontPreset) ?? FONT_PRESETS[4];
   const scriptMeta = SCRIPT_SAMPLES[config.script];
@@ -290,8 +364,11 @@ export const NearReadingDisplayView: React.FC<{
   const effDistance = Math.min(1.2, calibration.distanceMeters);
   // Scale physical cap height linearly from calibrated 40 cm Jaeger table
   const capHeightMm = level.capHeightMmAt40cm * (effDistance / 0.4);
-  const capPx = mmToPx(capHeightMm, calibration.pxPerMm) / 0.68;
-  const clampedFontPx = Math.max(6, Math.min(72, capPx));
+  const capHeightPx = mmToPx(capHeightMm, calibration.pxPerMm);
+  const capPx = capHeightPx / 0.68;
+  const clampedFontPx = Math.max(1, Math.min(72, capPx));
+  const physCapPx = capHeightPx * dpr;
+  const isPixelLimited = physCapPx < 7;
 
   const themeClass =
     config.theme === 'dark'
@@ -302,11 +379,11 @@ export const NearReadingDisplayView: React.FC<{
 
   const pillClass =
     config.theme === 'dark'
-      ? 'bg-neutral-800/90 text-neutral-200 border border-neutral-700'
-      : 'bg-slate-900/10 text-slate-800 border border-slate-900/10';
+      ? 'bg-neutral-900 text-neutral-200 border border-neutral-500'
+      : 'bg-white text-black border border-black';
 
   return (
-    <div className={`flex flex-col items-center justify-center w-full h-full px-8 sm:px-14 py-12 pb-16 relative transition-colors overflow-auto ${themeClass}`}>
+    <div className={`flex flex-col items-center justify-center w-full h-full px-8 sm:px-14 py-12 pb-20 relative transition-colors overflow-auto ${themeClass}`}>
       <div className="max-w-3xl w-full space-y-6">
         <div className="flex items-center justify-between text-xs font-mono opacity-60 border-b border-current/15 pb-2">
           <span>{level.j} ({level.n}) · LogMAR {level.logMAR.toFixed(2)}</span>
@@ -320,8 +397,15 @@ export const NearReadingDisplayView: React.FC<{
           {passage}
         </p>
       </div>
-      <div className={`absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full text-xs font-mono max-w-[95%] text-center ${pillClass}`}>
-        Hold at ~{Math.round(effDistance * 100)} cm{isClampedDistance ? ' (capped from far cal.)' : ''} · Font {clampedFontPx.toFixed(1)} px
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 max-w-[95%]">
+        {isPixelLimited && (
+          <div className="px-3 py-1 bg-black text-white border border-black text-[10px] font-mono uppercase tracking-wider text-center">
+            PIXEL LIMIT ({physCapPx.toFixed(1)}/7 PX CAP) — TOO FINE FOR SCREEN PPI AT {Math.round(effDistance * 100)} CM
+          </div>
+        )}
+        <div className={`px-4 py-1.5 text-xs font-mono text-center ${pillClass}`}>
+          {Math.round(effDistance * 100)} CM{isClampedDistance ? ' (CAPPED FROM FAR CAL.)' : ''} / FONT {clampedFontPx.toFixed(1)} PX / CAP {capHeightMm.toFixed(2)} MM
+        </div>
       </div>
     </div>
   );
@@ -337,7 +421,7 @@ export const AmslerDisplayView: React.FC<{
   const squares = 20; // 20 x 20 squares = 10 cm x 10 cm (5 mm each)
   const targetPx = mmToPx(config.gridSizeCm * 10, calibration.pxPerMm);
   const maxAvail = Math.min(win.width * 0.82, win.height * 0.62, 520);
-  const sizePx = Math.max(200, Math.min(targetPx, maxAvail));
+  const sizePx = Math.max(100, Math.min(targetPx, maxAvail));
   const isShrunk = targetPx > maxAvail + 4;
   const actualCm = (sizePx / calibration.pxPerMm) / 10;
   const cellPx = sizePx / squares;

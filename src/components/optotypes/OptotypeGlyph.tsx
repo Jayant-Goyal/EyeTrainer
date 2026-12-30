@@ -24,9 +24,9 @@ interface TumblingEProps {
  * (zero sub-pixel seams on fractional DPR screens when rotated).
  */
 export const TumblingESvg: React.FC<TumblingEProps> = ({ sizePx, direction, color = '#0f172a', crowded = false }) => {
-  const clamped = Math.max(4, sizePx);
+  const clamped = Math.max(1, sizePx);
   const rotation = DIRECTION_DEG[direction];
-  const barThickness = Math.max(1, clamped / 5);
+  const barThickness = clamped / 5;
   const gap = clamped * 0.45;
   const content = (
     <svg
@@ -68,9 +68,9 @@ interface LandoltCProps {
  * outer diameter = 5 units, stroke = 1 unit, gap = 1 unit (points to right at 0 deg).
  */
 export const LandoltCSvg: React.FC<LandoltCProps> = ({ sizePx, direction, color = '#0f172a', crowded = false }) => {
-  const clamped = Math.max(4, sizePx);
+  const clamped = Math.max(1, sizePx);
   const rotation = DIRECTION_DEG[direction];
-  const barThickness = Math.max(1, clamped / 5);
+  const barThickness = clamped / 5;
   const gap = clamped * 0.45;
   const reactId = useId();
   const maskId = `lc-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -122,9 +122,9 @@ export const LetterOptotype: React.FC<LetterOptotypeProps> = ({
   crowded = false,
   fontClass = 'font-optotype',
 }) => {
-  const clamped = Math.max(6, sizePx);
+  const clamped = Math.max(1, sizePx);
   const fontSizePx = clamped / 0.72; // cap-height calibration
-  const barThickness = Math.max(1, clamped / 5);
+  const barThickness = clamped / 5;
   const gap = clamped * 0.45;
 
   const glyph = (

@@ -1270,15 +1270,21 @@ export default function App() {
     } else if (action === 'step-up') {
       if (activeMode === 'acuity') setAcuity((p) => ({ ...p, logMAR: clamp(Number((p.logMAR + 0.1).toFixed(2)), -0.5, 1.0) }));
       else if (activeMode === 'contrast') setContrast((p) => ({ ...p, logCS: clamp(Number((p.logCS - 0.15).toFixed(2)), 0, 3.0) }));
-      else if (activeMode === 'legibility') setLegibility((p) => ({ ...p, fontSizePx: clamp(p.fontSizePx + 6, 10, 180) }));
+      else if (activeMode === 'legibility') setLegibility((p) => ({ ...p, fontSizePx: clamp(p.fontSizePx + (p.fontSizePx < 12 ? 1 : 6), 2, 180) }));
       else if (activeMode === 'near-reading') setNearReading((p) => ({ ...p, jaegerIndex: clamp(p.jaegerIndex + 1, 0, JAEGER_LEVELS.length - 1) }));
       else if (activeMode === 'gabor') setGabor((p) => ({ ...p, contrastPct: clamp(p.contrastPct + 5, 0.1, 100) }));
+      else if (activeMode === 'accommodative') setAccommodative((p) => ({ ...p, logMAR: clamp(Number((p.logMAR + 0.1).toFixed(1)), -0.2, 1.0) }));
+      else if (activeMode === 'crowding') setCrowding((p) => ({ ...p, logMAR: clamp(Number((p.logMAR + 0.1).toFixed(1)), -0.3, 1.0) }));
+      else if (activeMode === 'astigmatism' && astigmatism.subMode === 'duochrome') setAstigmatism((p) => ({ ...p, duoLogMAR: clamp(Number((p.duoLogMAR + 0.1).toFixed(1)), -0.1, 1.0) }));
     } else if (action === 'step-down') {
       if (activeMode === 'acuity') setAcuity((p) => ({ ...p, logMAR: clamp(Number((p.logMAR - 0.1).toFixed(2)), -0.5, 1.0) }));
       else if (activeMode === 'contrast') setContrast((p) => ({ ...p, logCS: clamp(Number((p.logCS + 0.15).toFixed(2)), 0, 3.0) }));
-      else if (activeMode === 'legibility') setLegibility((p) => ({ ...p, fontSizePx: clamp(p.fontSizePx - 6, 10, 180) }));
+      else if (activeMode === 'legibility') setLegibility((p) => ({ ...p, fontSizePx: clamp(p.fontSizePx - (p.fontSizePx <= 12 ? 1 : 6), 2, 180) }));
       else if (activeMode === 'near-reading') setNearReading((p) => ({ ...p, jaegerIndex: clamp(p.jaegerIndex - 1, 0, JAEGER_LEVELS.length - 1) }));
       else if (activeMode === 'gabor') setGabor((p) => ({ ...p, contrastPct: clamp(Number((p.contrastPct * 0.7).toFixed(2)), 0.1, 100) }));
+      else if (activeMode === 'accommodative') setAccommodative((p) => ({ ...p, logMAR: clamp(Number((p.logMAR - 0.1).toFixed(1)), -0.2, 1.0) }));
+      else if (activeMode === 'crowding') setCrowding((p) => ({ ...p, logMAR: clamp(Number((p.logMAR - 0.1).toFixed(1)), -0.3, 1.0) }));
+      else if (activeMode === 'astigmatism' && astigmatism.subMode === 'duochrome') setAstigmatism((p) => ({ ...p, duoLogMAR: clamp(Number((p.duoLogMAR - 0.1).toFixed(1)), -0.1, 1.0) }));
     } else if (action === 'next') {
       if (activeMode === 'acuity') generateAcuityStimulus();
       else if (activeMode === 'contrast') generateContrastStimulus();
@@ -1314,6 +1320,7 @@ export default function App() {
     accommodative.totalReps,
     activeMode,
     activePlates.length,
+    astigmatism.subMode,
     finishAndSaveSession,
     generateAcuityStimulus,
     generateContrastStimulus,
@@ -2049,7 +2056,17 @@ export default function App() {
           {/* Primary Test / Training Canvas */}
           <div className="flex-1 overflow-hidden border border-black dark:border-white corner-ticks min-h-[60vh] relative bg-white">
             {activeMode === 'acuity' && (
-              <AcuityDisplayView config={acuity} calibration={calibration} currentItems={acuityItems} />
+              <AcuityDisplayView
+                config={acuity}
+                calibration={calibration}
+                currentItems={acuityItems}
+                onSetDistance={(m) => {
+                  const next = { ...calibration, distanceMeters: m, updatedAt: Date.now() };
+                  setCalibration(next);
+                  saveCalibration(next);
+                  showToast(`Viewing distance set to ${m.toFixed(1)} m`);
+                }}
+              />
             )}
             {activeMode === 'contrast' && (
               <ContrastDisplayView
@@ -2057,6 +2074,12 @@ export default function App() {
                 calibration={calibration}
                 currentText={contrastText}
                 visible={contrastVisible}
+                onSetDistance={(m) => {
+                  const next = { ...calibration, distanceMeters: m, updatedAt: Date.now() };
+                  setCalibration(next);
+                  saveCalibration(next);
+                  showToast(`Viewing distance set to ${m.toFixed(1)} m`);
+                }}
               />
             )}
             {activeMode === 'legibility' && (
@@ -2103,6 +2126,12 @@ export default function App() {
                 phase={accommPhase}
                 currentChar={accommFarChar}
                 rep={accommRep}
+                onSetDistance={(m) => {
+                  const next = { ...calibration, distanceMeters: m, updatedAt: Date.now() };
+                  setCalibration(next);
+                  saveCalibration(next);
+                  showToast(`Viewing distance set to ${m.toFixed(1)} m`);
+                }}
               />
             )}
             {activeMode === 'peripheral' && (
@@ -2122,6 +2151,12 @@ export default function App() {
                 calibration={calibration}
                 visible={crowdVisible}
                 displayText={crowdText}
+                onSetDistance={(m) => {
+                  const next = { ...calibration, distanceMeters: m, updatedAt: Date.now() };
+                  setCalibration(next);
+                  saveCalibration(next);
+                  showToast(`Viewing distance set to ${m.toFixed(1)} m`);
+                }}
               />
             )}
             {activeMode === 'break-coach' && (
