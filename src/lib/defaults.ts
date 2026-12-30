@@ -1,0 +1,143 @@
+import type {
+  AccommodativeConfig,
+  AcuityConfig,
+  AmslerConfig,
+  AppSettings,
+  AstigmatismConfig,
+  BreakCoachConfig,
+  ColorVisionConfig,
+  ContrastConfig,
+  CrowdingConfig,
+  FlashMemoryConfig,
+  GaborConfig,
+  LegibilityConfig,
+  NearReadingConfig,
+  PeripheralConfig,
+  SaccadesConfig,
+} from '../types';
+import { SCRIPT_SAMPLES } from './catalog';
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'light',
+  soundEnabled: true,
+  ttsEnabled: false,
+  hapticsEnabled: true,
+  wakeLockEnabled: true,
+  examinerMode: false,
+  activeEye: 'OU',
+  activeProfileId: 'default',
+  displayMode: 'paired',
+  showDisclaimerBanner: true,
+};
+
+export const DEFAULT_ACUITY: AcuityConfig = {
+  optotypeSet: 'tumbling-e',
+  progression: 'adaptive',
+  logMAR: 0.4,
+  countPerRow: 1,
+  showCrowdingBars: false,
+  directions8: false,
+};
+
+export const DEFAULT_CONTRAST: ContrastConfig = {
+  progression: 'adaptive',
+  logCS: 0.3,
+  mode: 'single',
+  fontPreset: 'optotype',
+  inverted: false,
+};
+
+export const DEFAULT_LEGIBILITY: LegibilityConfig = {
+  text: SCRIPT_SAMPLES.latin.shortText,
+  script: 'latin',
+  fontPreset: 'atkinson',
+  fontSizePx: 48,
+  fontWeight: 600,
+  letterSpacingEm: 0.02,
+  lineHeight: 1.35,
+  fgColor: '#0f172a',
+  bgColor: '#ffffff',
+  blurPx: 0,
+  uppercase: false,
+  align: 'center',
+  polarity: 'normal',
+  showBaselineInfo: true,
+};
+
+export const DEFAULT_COLOR_VISION: ColorVisionConfig = {
+  plateIndex: 0,
+  filterType: 'all',
+};
+
+export const DEFAULT_ASTIGMATISM: AstigmatismConfig = {
+  subMode: 'clock',
+  clockStepDeg: 15,
+  highlightedHour: null,
+  duoLogMAR: 0.3,
+};
+
+export const DEFAULT_NEAR_READING: NearReadingConfig = {
+  jaegerIndex: 4, // J4 / N8
+  script: 'latin',
+  fontPreset: 'serif',
+  theme: 'white',
+  customPassage: '',
+};
+
+export const DEFAULT_AMSLER: AmslerConfig = {
+  inverted: false,
+  gridSizeCm: 10,
+  markedCells: [],
+  notes: '',
+};
+
+export const DEFAULT_SACCADES: SaccadesConfig = {
+  subMode: 'saccade',
+  pattern: 'figure8',
+  speedLevel: 4,
+  flashDurationMs: 1200,
+  showDirectionCheck: true,
+};
+
+export const DEFAULT_ACCOMMODATIVE: AccommodativeConfig = {
+  holdSeconds: 4,
+  totalReps: 10,
+  logMAR: 0.3,
+};
+
+export const DEFAULT_PERIPHERAL: PeripheralConfig = {
+  eccentricityPct: 35,
+  exposureMs: 350,
+  totalTrials: 12,
+  symbolType: 'direction',
+};
+
+export const DEFAULT_GABOR: GaborConfig = {
+  progression: 'adaptive',
+  contrastPct: 60,
+  spatialFreqCpd: 3.0,
+  sizeDeg: 3.0,
+  orientationDeg: 45,
+};
+
+export const DEFAULT_CROWDING: CrowdingConfig = {
+  mode: 'flanked',
+  logMAR: 0.3,
+  flankerSpacing: 1.5,
+  spanLength: 4,
+  exposureMs: 450,
+};
+
+export const DEFAULT_BREAK_COACH: BreakCoachConfig = {
+  exercise: '20-20-20',
+  workMinutes: 20,
+  breakSeconds: 20,
+  blinkIntervalSec: 4,
+};
+
+export const DEFAULT_FLASH_MEMORY: FlashMemoryConfig = {
+  contentType: 'numbers',
+  exposureMs: 350,
+  length: 4,
+  fontPreset: 'optotype',
+};

@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --font-serif: 'Merriweather', Georgia, serif;
+    --font-atkinson: 'Atkinson Hyperlegible', 'Inter', sans-serif;
+    --font-dyslexic: 'Lexend', 'Atkinson Hyperlegible', sans-serif;
+    --font-devanagari: 'Noto Sans Devanagari', sans-serif;
+    --font-tamil: 'Noto Sans Tamil', sans-serif;
+    --font-arabic: 'Noto Sans Arabic', sans-serif;
+    --font-sc: 'Noto Sans SC', sans-serif;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+  }
+}
+
+.font-optotype {
+  font-family: 'Inter', 'Arial', sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.font-atkinson {
+  font-family: var(--font-atkinson);
+}
+
+.font-lexend {
+  font-family: var(--font-dyslexic);
+}
+
+.font-devanagari {
+  font-family: var(--font-devanagari);
+}
+
+.font-tamil {
+  font-family: var(--font-tamil);
+}
+
+.font-arabic {
+  font-family: var(--font-arabic);
+}
+
+.font-sc {
+  font-family: var(--font-sc);
+}
+
+/* Custom crisp range slider */
+input[type='range'].opti-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgb(226 232 240);
+  outline: none;
+}
+
+.dark input[type='range'].opti-slider {
+  background: rgb(51 65 85);
+}
+
+input[type='range'].opti-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #059669;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+  cursor: pointer;
+}
+
+input[type='range'].opti-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #059669;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+  cursor: pointer;
+}
+
+.no-select {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.touch-pan-none {
+  touch-action: none;
+}
+
+/* Optically clean scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.65);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

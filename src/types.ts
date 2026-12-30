@@ -1,0 +1,290 @@
+export type AppRole = 'hub' | 'display' | 'remote';
+export type EyeSide = 'OD' | 'OS' | 'OU';
+export type ProgressionMode = 'adaptive' | 'manual';
+export type ThemeMode = 'light' | 'dark' | 'low-glare';
+
+export type ModeCategory = 'test' | 'train';
+
+export type ModeId =
+  | 'acuity'
+  | 'contrast'
+  | 'legibility'
+  | 'color-vision'
+  | 'astigmatism'
+  | 'near-reading'
+  | 'amsler'
+  | 'saccades'
+  | 'accommodative'
+  | 'peripheral'
+  | 'gabor'
+  | 'crowding'
+  | 'break-coach'
+  | 'flash-memory';
+
+export type OptotypeSet = 'sloan' | 'tumbling-e' | 'landolt-c' | 'numbers' | 'crowded-sloan';
+export type Direction = 'up' | 'down' | 'left' | 'right';
+export type Direction8 = Direction | 'up-left' | 'up-right' | 'down-left' | 'down-right';
+
+export type ScriptId = 'latin' | 'devanagari' | 'tamil' | 'arabic' | 'chinese';
+
+export type FontPresetId =
+  | 'optotype'
+  | 'inter'
+  | 'atkinson'
+  | 'lexend'
+  | 'serif'
+  | 'mono'
+  | 'devanagari'
+  | 'tamil'
+  | 'arabic'
+  | 'chinese';
+
+export interface CalibrationData {
+  pxPerMm: number;
+  method: 'auto' | 'manual' | 'card';
+  diagonalInches?: number;
+  distanceMeters: number;
+  screenWidthPx: number;
+  screenHeightPx: number;
+  devicePixelRatio: number;
+  detectedLabel: string;
+  updatedAt: number;
+}
+
+export interface LegibilityConfig {
+  text: string;
+  script: ScriptId;
+  fontPreset: FontPresetId;
+  fontSizePx: number;
+  fontWeight: number;
+  letterSpacingEm: number;
+  lineHeight: number;
+  fgColor: string;
+  bgColor: string;
+  blurPx: number;
+  uppercase: boolean;
+  align: 'center' | 'left' | 'right';
+  polarity: 'normal' | 'inverted';
+  showBaselineInfo: boolean;
+}
+
+export interface AcuityConfig {
+  optotypeSet: OptotypeSet;
+  progression: ProgressionMode;
+  logMAR: number;
+  countPerRow: number;
+  showCrowdingBars: boolean;
+  directions8: boolean;
+}
+
+export interface ContrastConfig {
+  progression: ProgressionMode;
+  logCS: number; // 0.00 (100%) to 2.25 (~0.56%)
+  mode: 'single' | 'triplet';
+  fontPreset: FontPresetId;
+  inverted: boolean;
+}
+
+export interface ColorVisionConfig {
+  plateIndex: number;
+  filterType: 'all' | 'red-green' | 'tritan';
+}
+
+export interface AstigmatismConfig {
+  subMode: 'clock' | 'duochrome';
+  clockStepDeg: number;
+  highlightedHour: number | null;
+  duoLogMAR: number;
+}
+
+export interface NearReadingConfig {
+  jaegerIndex: number; // 0 (J1) to 9 (J12)
+  script: ScriptId;
+  fontPreset: FontPresetId;
+  theme: 'white' | 'sepia' | 'dark';
+  customPassage: string;
+}
+
+export interface AmslerConfig {
+  inverted: boolean;
+  gridSizeCm: number;
+  markedCells: string[]; // "r,c"
+  notes: string;
+}
+
+export interface SaccadesConfig {
+  subMode: 'saccade' | 'pursuit';
+  pattern: 'horizontal' | 'vertical' | 'circle' | 'figure8' | 'random';
+  speedLevel: number; // 1-10
+  flashDurationMs: number;
+  showDirectionCheck: boolean;
+}
+
+export interface AccommodativeConfig {
+  holdSeconds: number;
+  totalReps: number;
+  logMAR: number;
+}
+
+export interface PeripheralConfig {
+  eccentricityPct: number; // 20-45% from center
+  exposureMs: number;
+  totalTrials: number;
+  symbolType: 'direction' | 'number' | 'letter';
+}
+
+export interface GaborConfig {
+  progression: ProgressionMode;
+  contrastPct: number; // 1 - 100
+  spatialFreqCpd: number; // cycles per degree
+  sizeDeg: number;
+  orientationDeg: number; // 0, 45, 90, 135
+}
+
+export interface CrowdingConfig {
+  mode: 'flanked' | 'span';
+  logMAR: number;
+  flankerSpacing: number; // multiplier 1.1 to 3.0
+  spanLength: number; // 3 to 9
+  exposureMs: number;
+}
+
+export interface BreakCoachConfig {
+  exercise: '20-20-20' | 'blink' | 'palming' | 'figure8';
+  workMinutes: number;
+  breakSeconds: number;
+  blinkIntervalSec: number;
+}
+
+export interface FlashMemoryConfig {
+  contentType: 'numbers' | 'words' | 'stroop' | 'symbols';
+  exposureMs: number;
+  length: number;
+  fontPreset: FontPresetId;
+}
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  avatarColor: string;
+  note: string;
+  createdAt: number;
+}
+
+export interface SessionRecord {
+  id: string;
+  profileId: string;
+  mode: ModeId;
+  category: ModeCategory;
+  eye: EyeSide;
+  timestamp: number;
+  durationSec: number;
+  primaryMetricLabel: string;
+  primaryMetricValue: number;
+  primaryMetricDisplay: string;
+  accuracyPct?: number;
+  trials?: number;
+  distanceMeters: number;
+  details?: Record<string, string | number | boolean>;
+  notes?: string;
+}
+
+export interface AppSettings {
+  theme: ThemeMode;
+  soundEnabled: boolean;
+  ttsEnabled: boolean;
+  hapticsEnabled: boolean;
+  wakeLockEnabled: boolean;
+  examinerMode: boolean;
+  activeEye: EyeSide;
+  activeProfileId: string;
+  displayMode: 'paired' | 'solo';
+  showDisclaimerBanner: boolean;
+}
+
+export interface PromptDescriptor {
+  kind:
+    | 'direction4'
+    | 'direction8'
+    | 'letters'
+    | 'numbers'
+    | 'color-vision'
+    | 'clock'
+    | 'duochrome'
+    | 'reading'
+    | 'amsler'
+    | 'accommodative'
+    | 'gabor'
+    | 'flash-text'
+    | 'stroop'
+    | 'legibility'
+    | 'break-coach'
+    | 'pursuit'
+    | 'summary';
+  promptLabel: string;
+  subLabel?: string;
+  choices?: string[];
+  answerKey?: string; // Visible ONLY when examinerMode is ON on remote
+  targetText?: string; // Used by accommodative rock on remote phone
+  targetSubText?: string;
+  phase?: 'display' | 'remote' | 'wait';
+  trialIndex?: number;
+  totalTrials?: number;
+  score?: number;
+  streak?: number;
+  currentMetric?: string;
+  canStepSize?: boolean;
+  canFlipPolarity?: boolean;
+  isPaused?: boolean;
+  isRunning?: boolean;
+  feedback?: { correct: boolean; text: string; ts: number } | null;
+}
+
+export interface SyncedStateSnapshot {
+  activeMode: ModeId | null;
+  eye: EyeSide;
+  calibration: CalibrationData;
+  prompt: PromptDescriptor;
+  legibility: LegibilityConfig;
+  acuity: AcuityConfig;
+  contrast: ContrastConfig;
+  colorVision: ColorVisionConfig;
+  astigmatism: AstigmatismConfig;
+  nearReading: NearReadingConfig;
+  amsler: AmslerConfig;
+  saccades: SaccadesConfig;
+  accommodative: AccommodativeConfig;
+  peripheral: PeripheralConfig;
+  gabor: GaborConfig;
+  crowding: CrowdingConfig;
+  breakCoach: BreakCoachConfig;
+  flashMemory: FlashMemoryConfig;
+  sessionSummary?: SessionRecord | null;
+  updatedAt: number;
+}
+
+export type PeerMessage =
+  | { type: 'HELLO'; role: 'display' | 'remote'; label: string; version: number }
+  | { type: 'PING'; ts: number }
+  | { type: 'PONG'; ts: number }
+  | { type: 'STATE_SYNC'; snapshot: SyncedStateSnapshot }
+  | { type: 'SET_MODE'; mode: ModeId | null }
+  | { type: 'SET_EYE'; eye: EyeSide }
+  | { type: 'ANSWER'; value: string; source: 'button' | 'swipe' | 'voice' | 'text' | 'examiner' }
+  | { type: 'EXAMINER_MARK'; result: 'correct' | 'wrong' | 'skip' }
+  | { type: 'CONTROL'; action: 'start' | 'pause' | 'resume' | 'next' | 'prev' | 'reset' | 'finish' | 'step-up' | 'step-down' | 'flip-polarity' | 'speak' | 'fullscreen' | 'clear-amsler' }
+  | { type: 'UPDATE_CONFIG'; section: keyof SyncedStateSnapshot; patch: Record<string, unknown> }
+  | { type: 'UPDATE_CALIBRATION'; patch: Partial<CalibrationData> };
+
+export interface ModeMeta {
+  id: ModeId;
+  category: ModeCategory;
+  title: string;
+  shortTitle: string;
+  description: string;
+  clinicalNote: string;
+  accent: string;
+  badge: string;
+  recommendedDistanceM: number;
+  iconName: string;
+}
