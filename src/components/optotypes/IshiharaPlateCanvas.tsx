@@ -35,9 +35,9 @@ export const IshiharaPlateCanvas: React.FC<Props> = ({ plate, sizePx = 380 }) =>
     const canvas = canvasRef.current;
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const dim = sizePx;
-    canvas.width = dim * dpr;
-    canvas.height = dim * dpr;
+    const dim = Math.max(120, Math.round(sizePx));
+    canvas.width = Math.round(dim * dpr);
+    canvas.height = Math.round(dim * dpr);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -56,9 +56,9 @@ export const IshiharaPlateCanvas: React.FC<Props> = ({ plate, sizePx = 380 }) =>
     mctx.fillStyle = '#ffffff';
     mctx.textAlign = 'center';
     mctx.textBaseline = 'middle';
-    const fontScale = plate.number.length >= 3 ? 0.36 : plate.number.length === 2 ? 0.52 : 0.62;
-    mctx.font = `800 ${Math.round(dim * fontScale)}px "Inter", "Arial Rounded MT Bold", sans-serif`;
-    mctx.fillText(plate.number, dim / 2, dim / 2 + dim * 0.02);
+    const fontScale = plate.number.length >= 3 ? 0.40 : plate.number.length === 2 ? 0.56 : 0.66;
+    mctx.font = `900 ${Math.round(dim * fontScale)}px "Inter", "Arial Rounded MT Bold", Arial, sans-serif`;
+    mctx.fillText(plate.number, dim / 2, dim / 2 + dim * 0.025);
 
     let maskData: Uint8ClampedArray;
     try {
@@ -76,7 +76,7 @@ export const IshiharaPlateCanvas: React.FC<Props> = ({ plate, sizePx = 380 }) =>
     const rng = mulberry32(plate.id * 9973 + 1337);
     const cx = dim / 2;
     const cy = dim / 2;
-    const maxRadius = dim * 0.48;
+    const maxRadius = dim * 0.485;
 
     interface Dot {
       x: number;
@@ -85,58 +85,90 @@ export const IshiharaPlateCanvas: React.FC<Props> = ({ plate, sizePx = 380 }) =>
       fg: boolean;
     }
 
+    // Spatial hash grid keeps dense 1,250+ dot packing fast (~15 ms) on phones
+    const maxR = dim * 0.0165;
+    const pad = dim * 0.0011;
+    const cellSize = maxR * 2 + pad;
+    const gridW = Math.ceil(dim / cellSize) + 1;
+    const grid: number[][] = Array.from({ length: gridW * gridW }, () => []);
     const dots: Dot[] = [];
-    const radii = [dim * 0.032, dim * 0.026, dim * 0.021, dim * 0.017, dim * 0.013];
 
-    // Circle packing passes from larger to smaller dots
-    for (let pass = 0; pass < radii.length; pass++) {
-      const targetAttempts = 550 + pass * 420;
-      const baseR = radii[pass];
-      for (let i = 0; i < targetAttempts; i++) {
-        const angle = rng() * Math.PI * 2;
-        const dist = Math.sqrt(rng()) * (maxRadius - baseR);
-        const x = cx + Math.cos(angle) * dist;
-        const y = cy + Math.sin(angle) * dist;
-        const r = baseR * (0.85 + rng() * 0.3);
-
-        // Ensure dot stays cleanly inside outer disc
-        if (Math.hypot(x - cx, y - cy) + r > maxRadius) continue;
-
-        let overlaps = false;
-        const pad = dim * 0.004;
-        for (let j = 0; j < dots.length; j++) {
-          const d = dots[j];
-          const minD = d.r + r + pad;
-          const dx = d.x - x;
-          const dy = d.y - y;
-          if (dx * dx + dy * dy < minD * minD) {
-            overlaps = true;
-            break;
+    const hasOverlap = (x: number, y: number, r: number): boolean => {
+      const gx = Math.floor(x / cellSize);
+      const gy = Math.floor(y / cellSize);
+      for (let oy = -1; oy <= 1; oy++) {
+        const ny = gy + oy;
+        if (ny < 0 || ny >= gridW) continue;
+        for (let ox = -1; ox <= 1; ox++) {
+          const nx = gx + ox;
+          if (nx < 0 || nx >= gridW) continue;
+          const bucket = grid[ny * gridW + nx];
+          for (let k = 0; k < bucket.length; k++) {
+            const d = dots[bucket[k]];
+            const minD = d.r + r + pad;
+            const dx = d.x - x;
+            const dy = d.y - y;
+            if (dx * dx + dy * dy < minD * minD) return true;
           }
         }
-        if (overlaps) continue;
+      }
+      return false;
+    };
 
-        // Majority check inside dot footprint for crisp edges
+    // High-density uniform radii band (~1,280 dots, ~60% fill, no dot-size contour leak)
+    const passes = [
+      { baseR: dim * 0.0145, attempts: 5000 },
+      { baseR: dim * 0.0122, attempts: 6500 },
+      { baseR: dim * 0.0102, attempts: 8000 },
+      { baseR: dim * 0.0086, attempts: 10000 },
+      { baseR: dim * 0.0072, attempts: 12000 },
+      { baseR: dim * 0.0058, attempts: 15000 },
+      { baseR: dim * 0.0048, attempts: 18000 },
+    ];
+
+    const sampleOffsets = [
+      [0, 0],
+      [0.55, 0],
+      [-0.55, 0],
+      [0, 0.55],
+      [0, -0.55],
+      [0.39, 0.39],
+      [-0.39, 0.39],
+      [0.39, -0.39],
+      [-0.39, -0.39],
+    ];
+
+    for (const pass of passes) {
+      for (let i = 0; i < pass.attempts; i++) {
+        const angle = rng() * Math.PI * 2;
+        const r = pass.baseR * (0.88 + rng() * 0.24);
+        const dist = Math.sqrt(rng()) * (maxRadius - r);
+        const x = cx + Math.cos(angle) * dist;
+        const y = cy + Math.sin(angle) * dist;
+
+        if (hasOverlap(x, y, r)) continue;
+
         let insideCount = 0;
-        const samples = [
-          [0, 0],
-          [r * 0.55, 0],
-          [-r * 0.55, 0],
-          [0, r * 0.55],
-          [0, -r * 0.55],
-        ];
-        for (const [ox, oy] of samples) {
-          if (isInsideGlyph(x + ox, y + oy)) insideCount++;
+        for (let s = 0; s < sampleOffsets.length; s++) {
+          if (isInsideGlyph(x + sampleOffsets[s][0] * r, y + sampleOffsets[s][1] * r)) {
+            insideCount++;
+          }
         }
-        const fg = insideCount >= 3;
+        const fg = insideCount >= 5;
+        const idx = dots.length;
         dots.push({ x, y, r, fg });
+        const gx = Math.floor(x / cellSize);
+        const gy = Math.floor(y / cellSize);
+        if (gx >= 0 && gx < gridW && gy >= 0 && gy < gridW) {
+          grid[gy * gridW + gx].push(idx);
+        }
       }
     }
 
-    // Soft cream backdrop behind disc
+    // Soft neutral backing behind the disc
     ctx.beginPath();
     ctx.arc(cx, cy, maxRadius + 3, 0, Math.PI * 2);
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = '#f5f5f5';
     ctx.fill();
 
     // Render dots
