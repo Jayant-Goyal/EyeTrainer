@@ -237,6 +237,7 @@ export interface AppSettings {
   ttsEnabled: boolean;
   hapticsEnabled: boolean;
   wakeLockEnabled: boolean;
+  autoFullscreen: boolean;
   examinerMode: boolean;
   activeEye: EyeSide;
   activeLens: LensCondition;

@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ttsEnabled: false,
   hapticsEnabled: true,
   wakeLockEnabled: true,
+  autoFullscreen: true,
   examinerMode: false,
   activeEye: 'OU',
   activeLens: 'uncorrected',

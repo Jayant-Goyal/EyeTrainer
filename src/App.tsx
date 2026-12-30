@@ -128,7 +128,7 @@ import {
   saveSettings,
 } from './lib/storage';
 import { ConnectionStatus, PeerLink, buildRemoteJoinUrl, getInitialRoleFromUrl } from './lib/peer';
-import { playSound, requestWakeLock, speakText, toggleFullscreen } from './lib/audio';
+import { enterFullscreen, exitFullscreen, getFullscreenElement, playSound, requestWakeLock, speakText, toggleFullscreen } from './lib/audio';
 import { QrCodeBox } from './components/QrCodeBox';
 import {
   DISTANCE_TARGET_ASPECT,
@@ -442,9 +442,14 @@ export default function App() {
   }, [settings.wakeLockEnabled, role]);
 
   useEffect(() => {
-    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    const onFs = () => setIsFullscreen(Boolean(getFullscreenElement()));
+    onFs();
     document.addEventListener('fullscreenchange', onFs);
-    return () => document.removeEventListener('fullscreenchange', onFs);
+    document.addEventListener('webkitfullscreenchange', onFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFs);
+      document.removeEventListener('webkitfullscreenchange', onFs);
+    };
   }, []);
 
   // Filtered Ishihara plates
@@ -2341,6 +2346,7 @@ export default function App() {
 
   // Start Display Host or Remote Client PeerLink
   const startDisplayHost = useCallback(() => {
+    if (settings.autoFullscreen) enterFullscreen();
     peerRef.current?.cleanup();
     const link = new PeerLink('display', {
       onStatus: (st, detail) => {
@@ -2360,7 +2366,7 @@ export default function App() {
     setRoomSecret(link.secretToken);
     setRelayBrokerIdx(link.brokerIndex);
     setRole('display');
-  }, []);
+  }, [settings.autoFullscreen]);
 
   const connectRemote = useCallback((code: string, brokerIdx?: number, secretToken?: string) => {
     peerRef.current?.cleanup();
@@ -2565,6 +2571,7 @@ export default function App() {
   const dailyStreak = useMemo(() => computeStreakDays(sessions, settings.activeProfileId), [sessions, settings.activeProfileId]);
 
   const goHome = () => {
+    exitFullscreen();
     peerRef.current?.cleanup();
     clearPendingFlashes();
     setConnStatus('idle');
@@ -3289,6 +3296,14 @@ export default function App() {
                     })}
                   </div>
                 </div>
+                <label className="flex items-center justify-between gap-2 pt-1 cursor-pointer">
+                  <span className="uppercase text-neutral-500">Auto Fullscreen</span>
+                  <input
+                    type="checkbox"
+                    checked={settings.autoFullscreen}
+                    onChange={() => setSettings((s) => ({ ...s, autoFullscreen: !s.autoFullscreen }))}
+                  />
+                </label>
               </div>
               <p className="text-[10px] font-mono uppercase tracking-wider text-neutral-500">
                 Or pick any specimen to run solo →
@@ -3308,7 +3323,10 @@ export default function App() {
                   return (
                     <button
                       key={m.id}
-                      onClick={() => startMode(m.id)}
+                      onClick={() => {
+                        if (settings.autoFullscreen) enterFullscreen();
+                        startMode(m.id);
+                      }}
                       className="group text-left p-4 border-r border-b border-black dark:border-white hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition flex flex-col justify-between gap-4 min-h-[112px]"
                     >
                       <div className="flex items-start justify-between">
@@ -3334,7 +3352,10 @@ export default function App() {
                   return (
                     <button
                       key={m.id}
-                      onClick={() => startMode(m.id)}
+                      onClick={() => {
+                        if (settings.autoFullscreen) enterFullscreen();
+                        startMode(m.id);
+                      }}
                       className="group text-left p-4 border-r border-b border-black dark:border-white hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition flex flex-col justify-between gap-4 min-h-[112px]"
                     >
                       <div className="flex items-start justify-between">
@@ -3710,6 +3731,7 @@ export default function App() {
       {showCheckup && (
         <CheckupModal
           onStartPreset={(steps, name) => {
+            if (settings.autoFullscreen) enterFullscreen();
             setShowCheckup(false);
             setCheckupSteps(steps);
             setCheckupIdx(0);
@@ -3727,6 +3749,7 @@ export default function App() {
           resumeLastLevel={settings.resumeLastLevel}
           onToggleResume={() => setSettings((s) => ({ ...s, resumeLastLevel: !s.resumeLastLevel }))}
           onStartRoutine={(steps, name) => {
+            if (settings.autoFullscreen) enterFullscreen();
             setShowRoutines(false);
             setCheckupSteps(steps);
             setCheckupIdx(0);

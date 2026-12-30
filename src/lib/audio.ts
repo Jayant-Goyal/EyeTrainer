@@ -103,16 +103,60 @@ export async function requestWakeLock(): Promise<WakeLockSentinel | null> {
   return null;
 }
 
-export function toggleFullscreen(element?: HTMLElement | null): boolean {
+interface FullscreenDoc extends Document {
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+}
+
+interface FullscreenEl extends HTMLElement {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+}
+
+export function getFullscreenElement(): Element | null {
+  if (typeof document === 'undefined') return null;
+  const doc = document as FullscreenDoc;
+  return doc.fullscreenElement || doc.webkitFullscreenElement || null;
+}
+
+export function enterFullscreen(element?: HTMLElement | null): boolean {
   if (typeof document === 'undefined') return false;
-  if (document.fullscreenElement) {
-    document.exitFullscreen().catch(() => undefined);
-    return false;
-  }
-  const target = element || document.documentElement;
-  if (target.requestFullscreen) {
-    target.requestFullscreen().catch(() => undefined);
-    return true;
+  if (getFullscreenElement()) return true;
+  const target = (element || document.documentElement) as FullscreenEl;
+  try {
+    if (target.requestFullscreen) {
+      Promise.resolve(target.requestFullscreen()).catch(() => undefined);
+      return true;
+    }
+    if (target.webkitRequestFullscreen) {
+      Promise.resolve(target.webkitRequestFullscreen()).catch(() => undefined);
+      return true;
+    }
+  } catch {
+    // Ignore browsers blocking fullscreen (e.g. iOS Safari or no user gesture)
   }
   return false;
+}
+
+export function exitFullscreen(): void {
+  if (typeof document === 'undefined') return;
+  if (!getFullscreenElement()) return;
+  const doc = document as FullscreenDoc;
+  try {
+    if (doc.exitFullscreen) {
+      Promise.resolve(doc.exitFullscreen()).catch(() => undefined);
+    } else if (doc.webkitExitFullscreen) {
+      Promise.resolve(doc.webkitExitFullscreen()).catch(() => undefined);
+    }
+  } catch {
+    // Ignore exit errors
+  }
+}
+
+export function toggleFullscreen(element?: HTMLElement | null): boolean {
+  if (typeof document === 'undefined') return false;
+  if (getFullscreenElement()) {
+    exitFullscreen();
+    return false;
+  }
+  return enterFullscreen(element);
 }

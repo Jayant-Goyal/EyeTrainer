@@ -130,6 +130,7 @@ export function loadSettings(): AppSettings {
     ttsEnabled: typeof saved.ttsEnabled === 'boolean' ? saved.ttsEnabled : DEFAULT_SETTINGS.ttsEnabled,
     hapticsEnabled: typeof saved.hapticsEnabled === 'boolean' ? saved.hapticsEnabled : DEFAULT_SETTINGS.hapticsEnabled,
     wakeLockEnabled: typeof saved.wakeLockEnabled === 'boolean' ? saved.wakeLockEnabled : DEFAULT_SETTINGS.wakeLockEnabled,
+    autoFullscreen: typeof saved.autoFullscreen === 'boolean' ? saved.autoFullscreen : DEFAULT_SETTINGS.autoFullscreen,
     examinerMode: typeof saved.examinerMode === 'boolean' ? saved.examinerMode : DEFAULT_SETTINGS.examinerMode,
     activeEye: isValidEyeSide(saved.activeEye) ? saved.activeEye : DEFAULT_SETTINGS.activeEye,
     activeLens:
