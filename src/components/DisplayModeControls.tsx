@@ -85,6 +85,9 @@ export const DisplayModeControls: React.FC<Props> = ({
   onNext,
 }) => {
   const [flashInput, setFlashInput] = React.useState('');
+  React.useEffect(() => {
+    setFlashInput('');
+  }, [mode, prompt.kind]);
   const precision = useDisplayPrecision();
   const displayHint = `${precision.tenBitHint ? '10B+ HINT' : `${precision.colorDepth}B`} · ${precision.hdrMedia ? 'HDR' : 'SDR'}`;
 

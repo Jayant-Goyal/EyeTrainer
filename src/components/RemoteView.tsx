@@ -158,6 +158,16 @@ export const RemoteView: React.FC<Props> = ({
   }, [drawerOpen]);
 
   useEffect(() => {
+    setTextInput('');
+  }, [snapshot?.activeMode, snapshot?.eye, snapshot?.prompt?.kind]);
+
+  useEffect(() => {
+    if (connectionStatus !== 'connected') {
+      setShowDistanceModal(false);
+    }
+  }, [connectionStatus]);
+
+  useEffect(() => {
     const fb = snapshot?.prompt?.feedback ?? null;
     if (!fb) {
       setVisibleFeedback(null);

@@ -174,6 +174,12 @@ export const AnalyticsModal: React.FC<Props> = ({
   const [eyeFilter, setEyeFilter] = useState<'ALL' | EyeSide>('ALL');
   const [variantFilter, setVariantFilter] = useState<string>('ALL');
   const [activeTab, setActiveTab] = useState<'analysis' | 'history'>('analysis');
+
+  // Reset variant filter & clear confirmation when switching subject or eye filter
+  useEffect(() => {
+    setVariantFilter('ALL');
+    setConfirmClear(false);
+  }, [activeProfileId, eyeFilter]);
   const [newName, setNewName] = useState('');
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
