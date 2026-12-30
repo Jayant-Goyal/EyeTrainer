@@ -1616,16 +1616,24 @@ export default function App() {
                 {copiedCode && <div className="text-[10px] font-bold text-emerald-600">Copied!</div>}
               </div>
               <div
-                className={`w-full rounded-xl px-3 py-2 text-xs font-semibold ${
+                className={`w-full rounded-xl px-3 py-2 text-xs font-semibold border ${
                   connStatus === 'connected'
-                    ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
                     : connStatus === 'error'
-                      ? 'bg-rose-50 text-rose-700'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200'
+                      : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                 }`}
               >
                 {connDetail || 'Waiting for remote phone…'}
               </div>
+              {connStatus === 'error' && (
+                <button
+                  onClick={startDisplayHost}
+                  className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition"
+                >
+                  Retry with New Room Code
+                </button>
+              )}
               <p className="text-[11px] text-slate-400">
                 No second phone handy? Click any mode on the right to run in <strong>Solo keyboard mode</strong>.
               </p>

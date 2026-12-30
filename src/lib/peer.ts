@@ -84,7 +84,14 @@ export class PeerLink {
         iceServers: [
           { urls: 'stun:stun.l.google.com:19302' },
           { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun2.l.google.com:19302' },
+          {
+            urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
+            username: 'peerjs',
+            credential: 'peerjsp',
+          },
         ],
+        sdpSemantics: 'unified-plan',
       },
     });
     this.peer = peer;
@@ -139,14 +146,21 @@ export class PeerLink {
         iceServers: [
           { urls: 'stun:stun.l.google.com:19302' },
           { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun2.l.google.com:19302' },
+          {
+            urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
+            username: 'peerjs',
+            credential: 'peerjsp',
+          },
         ],
+        sdpSemantics: 'unified-plan',
       },
     });
     this.peer = peer;
 
     peer.on('open', () => {
       if (this.destroyed) return;
-      const conn = peer.connect(peerIdForCode(clean), { reliable: true, serialization: 'json' });
+      const conn = peer.connect(peerIdForCode(clean), { reliable: true });
       this.attachConnection(conn);
     });
 
@@ -206,9 +220,22 @@ export class PeerLink {
       }
     });
 
-    conn.on('error', () => {
+    conn.on('iceStateChanged', (state) => {
       if (this.destroyed) return;
-      this.callbacks.onStatus('error', 'Data channel error occurred.');
+      if (state === 'checking') {
+        this.callbacks.onStatus('connecting', 'Negotiating wireless peer link…');
+      } else if (state === 'failed') {
+        this.callbacks.onStatus(
+          'error',
+          'Could not establish WebRTC link (check firewall/VPN or try same Wi-Fi).'
+        );
+      }
+    });
+
+    conn.on('error', (err) => {
+      if (this.destroyed) return;
+      const detail = err?.message || err?.type || 'unknown error';
+      this.callbacks.onStatus('error', `Connection error: ${detail}`);
     });
   }
 
