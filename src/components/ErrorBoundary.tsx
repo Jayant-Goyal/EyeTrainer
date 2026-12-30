@@ -26,20 +26,25 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center p-6">
-          <div className="max-w-md w-full rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-xl text-center">
-            <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
-              <AlertTriangle className="w-6 h-6" />
+        <div className="min-h-dvh bg-white dark:bg-neutral-950 text-black dark:text-white flex items-center justify-center p-6 optical-grid-bg">
+          <div className="max-w-md w-full bg-white dark:bg-neutral-950 border border-black dark:border-white corner-ticks p-8 space-y-5 text-center">
+            <div className="w-12 h-12 border border-black dark:border-white flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-5 h-5" />
             </div>
-            <h1 className="text-lg font-extrabold">Something went wrong</h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 break-words">{this.state.message}</p>
-            <div className="flex flex-col sm:flex-row gap-2 pt-2">
+            <div className="space-y-1">
+              <div className="text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">ERR // RUNTIME</div>
+              <h1 className="text-xl font-black uppercase tracking-tight">System Halted</h1>
+            </div>
+            <p className="text-xs font-mono text-neutral-600 dark:text-neutral-400 break-words border-y border-neutral-300 dark:border-neutral-800 py-3">
+              {this.state.message}
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2">
               <button
                 onClick={() => window.location.reload()}
-                className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold"
+                className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 bg-black dark:bg-white text-white dark:text-black text-xs font-mono font-bold uppercase tracking-widest hover:opacity-80 transition"
               >
-                <RotateCcw className="w-4 h-4" />
-                Reload App
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reload
               </button>
               <button
                 onClick={() => {
@@ -51,9 +56,9 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
                   }
                   window.location.href = window.location.pathname;
                 }}
-                className="py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                className="py-3 px-4 border border-black dark:border-white text-xs font-mono uppercase tracking-widest hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition"
               >
-                Reset Settings
+                Reset
               </button>
             </div>
           </div>

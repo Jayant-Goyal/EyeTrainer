@@ -105,7 +105,7 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label="Screen calibration"
@@ -113,21 +113,19 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl">
+      <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-white dark:bg-neutral-950 border border-black dark:border-white corner-ticks">
         {/* Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+        <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-white dark:bg-neutral-950 border-b border-black dark:border-white">
           <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Ruler className="w-5 h-5 text-emerald-600" />
-              Screen Size &amp; Viewing Distance
+            <div className="text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">INST // CAL-01</div>
+            <h2 className="text-lg font-black uppercase tracking-tight flex items-center gap-2">
+              <Ruler className="w-4 h-4" />
+              Screen Size &amp; Distance
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Calibrate once for mathematically accurate Snellen, LogMAR, Jaeger &amp; Amsler sizes.
-            </p>
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+            className="p-2 border border-transparent hover:border-black dark:hover:border-white transition"
             aria-label="Close calibration"
           >
             <X className="w-5 h-5" />
@@ -136,11 +134,11 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
 
         <div className="p-6 space-y-6">
           {/* Tier tabs */}
-          <div className="grid grid-cols-3 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
+          <div className="grid grid-cols-3 border border-black dark:border-white divide-x divide-black dark:divide-white">
             {[
-              { id: 'card', label: 'Card / Ruler', icon: CreditCard },
-              { id: 'manual', label: 'Manual Size', icon: Monitor },
-              { id: 'auto', label: 'Auto-Detect', icon: Sparkles },
+              { id: 'card', label: '01 CARD/RULER', icon: CreditCard },
+              { id: 'manual', label: '02 MANUAL', icon: Monitor },
+              { id: 'auto', label: '03 AUTO', icon: Sparkles },
             ].map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
@@ -148,14 +146,14 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
                 <button
                   key={item.id}
                   onClick={() => setTab(item.id as 'auto' | 'manual' | 'card')}
-                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition ${
+                  className={`flex items-center justify-center gap-2 py-3 px-2 text-[11px] font-mono font-bold uppercase tracking-wider transition ${
                     active
-                      ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-black text-white dark:bg-white dark:text-black'
+                      : 'hover:bg-neutral-100 dark:hover:bg-neutral-900'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
-                  <span>{item.label}</span>
+                  <Icon className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{item.label}</span>
                 </button>
               );
             })}
@@ -165,61 +163,64 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
           {tab === 'card' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3 flex-wrap">
-                <p className="text-sm text-slate-600 dark:text-slate-300">
-                  Hold a standard bank/ID card ({CREDIT_CARD_WIDTH_MM} mm wide) or a ruler against your screen and match the box width.
+                <p className="text-xs font-mono text-neutral-600 dark:text-neutral-400">
+                  Match a bank/ID card ({CREDIT_CARD_WIDTH_MM} mm) or 10 cm ruler against the frame.
                 </p>
-                <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-semibold">
+                <div className="inline-flex border border-black dark:border-white divide-x divide-black dark:divide-white text-[10px] font-mono font-bold uppercase">
                   <button
                     onClick={() => {
                       setRefType('card');
                       setCardWidthPx(Math.round((cardWidthPx / RULER_WIDTH_MM) * CREDIT_CARD_WIDTH_MM));
                     }}
-                    className={`px-3 py-1.5 rounded-lg ${refType === 'card' ? 'bg-white dark:bg-slate-900 shadow text-emerald-700' : 'text-slate-500'}`}
+                    className={`px-3 py-1.5 ${refType === 'card' ? 'bg-black text-white dark:bg-white dark:text-black' : ''}`}
                   >
-                    Credit Card
+                    Card
                   </button>
                   <button
                     onClick={() => {
                       setRefType('ruler');
                       setCardWidthPx(Math.round((cardWidthPx / CREDIT_CARD_WIDTH_MM) * RULER_WIDTH_MM));
                     }}
-                    className={`px-3 py-1.5 rounded-lg ${refType === 'ruler' ? 'bg-white dark:bg-slate-900 shadow text-emerald-700' : 'text-slate-500'}`}
+                    className={`px-3 py-1.5 ${refType === 'ruler' ? 'bg-black text-white dark:bg-white dark:text-black' : ''}`}
                   >
-                    10 cm Ruler
+                    10 cm
                   </button>
                 </div>
               </div>
 
-              <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 py-8 px-4 overflow-x-auto">
+              <div className="flex flex-col items-center justify-center border border-dashed border-neutral-500 optical-grid-bg py-8 px-4 overflow-x-auto">
                 {refType === 'card' ? (
                   <div
-                    className="rounded-xl bg-gradient-to-br from-emerald-600 via-teal-600 to-indigo-600 text-white shadow-lg flex flex-col justify-between p-3.5 shrink-0 transition-[width,height] duration-75"
+                    className="bg-black dark:bg-white text-white dark:text-black border border-black dark:border-white flex flex-col justify-between p-3.5 shrink-0 transition-[width,height] duration-75"
                     style={{
                       width: `${cardWidthPx}px`,
                       height: `${Math.round(cardWidthPx * cardAspect)}px`,
                     }}
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-8 h-6 rounded bg-amber-200/90 border border-amber-300" />
-                      <span className="text-[10px] font-bold tracking-widest opacity-85">85.6 × 54.0 mm</span>
+                      <div className="w-8 h-6 border border-current opacity-80" />
+                      <span className="text-[10px] font-mono font-bold tracking-widest">85.6 × 54.0 MM</span>
                     </div>
-                    <div className="text-[11px] font-mono tracking-wider opacity-90">ISO/IEC 7810 ID-1</div>
+                    <div className="flex items-center justify-between text-[10px] font-mono tracking-widest opacity-80">
+                      <span>ISO/IEC 7810 ID-1</span>
+                      <span>+</span>
+                    </div>
                   </div>
                 ) : (
                   <div
-                    className="rounded-lg bg-amber-100 border-2 border-amber-500 text-amber-950 shadow-inner flex flex-col justify-between shrink-0"
-                    style={{ width: `${cardWidthPx}px`, height: '66px' }}
+                    className="bg-white text-black border-2 border-black flex flex-col justify-between shrink-0"
+                    style={{ width: `${cardWidthPx}px`, height: '64px' }}
                   >
                     <div className="flex justify-between w-full px-0.5">
                       {Array.from({ length: 11 }).map((_, cm) => (
                         <div key={cm} className="flex flex-col items-center">
-                          <div className="w-[1.5px] h-4 bg-amber-900" />
-                          <span className="text-[10px] font-bold mt-0.5">{cm}</span>
+                          <div className="w-[1.5px] h-4 bg-black" />
+                          <span className="text-[10px] font-mono font-bold mt-0.5">{cm}</span>
                         </div>
                       ))}
                     </div>
-                    <div className="text-center text-[10px] font-bold uppercase tracking-widest pb-1">
-                      10 cm (100 mm)
+                    <div className="text-center text-[10px] font-mono font-bold uppercase tracking-[0.25em] pb-1">
+                      100 MM REFERENCE
                     </div>
                   </div>
                 )}
@@ -228,7 +229,7 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
               <div className="flex items-center gap-3">
                 <button
                   onClick={() => setCardWidthPx((w) => Math.max(minSliderPx, w - 2))}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="w-9 h-9 border border-black dark:border-white text-sm font-mono font-bold hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition"
                 >
                   −
                 </button>
@@ -242,17 +243,17 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
                 />
                 <button
                   onClick={() => setCardWidthPx((w) => Math.min(maxSliderPx, w + 2))}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="w-9 h-9 border border-black dark:border-white text-sm font-mono font-bold hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition"
                 >
                   +
                 </button>
               </div>
-              <div className="text-center text-xs text-slate-500">
-                Width: <strong className="text-slate-800 dark:text-slate-200">{cardWidthPx} CSS px</strong> · Scale:{' '}
-                <strong className="text-emerald-700 dark:text-emerald-400">
-                  {(cardWidthPx / (refType === 'card' ? CREDIT_CARD_WIDTH_MM : RULER_WIDTH_MM)).toFixed(3)} px/mm
-                </strong>
-                {' '}· Keep browser zoom at <strong>100%</strong>.
+              <div className="text-center text-[11px] font-mono text-neutral-500">
+                WIDTH: <strong className="text-black dark:text-white">{cardWidthPx}PX</strong> · SCALE:{' '}
+                <strong className="text-black dark:text-white">
+                  {(cardWidthPx / (refType === 'card' ? CREDIT_CARD_WIDTH_MM : RULER_WIDTH_MM)).toFixed(3)} PX/MM
+                </strong>{' '}
+                · ZOOM: <strong>100%</strong>
               </div>
             </div>
           )}
@@ -262,8 +263,8 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
             <div className="space-y-4">
               <div className="flex items-end gap-3">
                 <div className="flex-1">
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                    Screen Diagonal Size
+                  <label className="block text-[10px] font-mono font-bold uppercase tracking-widest text-neutral-500 mb-1.5">
+                    Screen Diagonal
                   </label>
                   <input
                     type="number"
@@ -272,10 +273,10 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
                     max="100"
                     value={diagonalInput}
                     onChange={(e) => setDiagonalInput(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-base font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full border border-black dark:border-white bg-transparent px-3.5 py-2.5 text-lg font-mono font-bold focus:outline-none"
                   />
                 </div>
-                <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                <div className="inline-flex border border-black dark:border-white divide-x divide-black dark:divide-white">
                   {(['in', 'cm'] as const).map((u) => (
                     <button
                       key={u}
@@ -287,8 +288,8 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
                         }
                         setUnit(u);
                       }}
-                      className={`px-3.5 py-2 rounded-lg text-sm font-bold ${
-                        unit === u ? 'bg-white dark:bg-slate-900 text-emerald-700 shadow-sm' : 'text-slate-500'
+                      className={`px-4 py-3 text-xs font-mono font-bold uppercase ${
+                        unit === u ? 'bg-black text-white dark:bg-white dark:text-black' : ''
                       }`}
                     >
                       {u}
@@ -298,8 +299,10 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
               </div>
 
               <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Quick Presets</div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="text-[10px] font-mono font-bold uppercase tracking-widest text-neutral-500 mb-2">
+                  Device Presets
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 border-t border-l border-neutral-400 dark:border-neutral-700">
                   {DEVICE_PRESETS.map((preset) => (
                     <button
                       key={preset.id}
@@ -307,7 +310,7 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
                         setUnit('in');
                         setDiagonalInput(String(preset.diagonalInches));
                       }}
-                      className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-xs font-medium text-slate-700 dark:text-slate-200 text-center transition"
+                      className="px-2.5 py-2.5 border-r border-b border-neutral-400 dark:border-neutral-700 text-[11px] font-mono hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition"
                     >
                       {preset.label}
                     </button>
@@ -319,37 +322,30 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
 
           {/* Tier 1: Auto-Detect */}
           {tab === 'auto' && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-4 space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Detected Profile</span>
-                <span className="font-semibold text-slate-900 dark:text-white">{estimateAutoCalibration().detectedLabel}</span>
+            <div className="border border-black dark:border-white divide-y divide-neutral-300 dark:divide-neutral-800 text-xs font-mono">
+              <div className="flex justify-between px-4 py-3">
+                <span className="text-neutral-500">PROFILE</span>
+                <span className="font-bold">{estimateAutoCalibration().detectedLabel}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">CSS Resolution</span>
-                <span className="font-mono text-slate-800 dark:text-slate-200">
-                  {window.screen.width} × {window.screen.height} px (DPR {(window.devicePixelRatio || 1).toFixed(2)})
-                </span>
+              <div className="flex justify-between px-4 py-3">
+                <span className="text-neutral-500">CSS RES</span>
+                <span>{window.screen.width} × {window.screen.height} (DPR {(window.devicePixelRatio || 1).toFixed(2)})</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Estimated Physical Size</span>
-                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                  {estimateAutoCalibration().diagonalInches}" diagonal
-                </span>
+              <div className="flex justify-between px-4 py-3">
+                <span className="text-neutral-500">EST. DIAG</span>
+                <span className="font-bold">{estimateAutoCalibration().diagonalInches}"</span>
               </div>
-              <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl p-2.5 mt-2">
-                Note: Browsers cannot directly read physical monitor inches. For clinical-style accuracy, use the{' '}
-                <strong>Card / Ruler</strong> tab once per device.
-              </p>
+              <div className="px-4 py-3 text-[11px] text-neutral-600 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-900">
+                NOTE: Browsers cannot read physical monitor inches. Use <strong>01 CARD/RULER</strong> once per screen for millimeter accuracy.
+              </div>
             </div>
           )}
 
-          {/* Viewing Distance (shared across all tiers) */}
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Viewing Distance from Display
-              </span>
-              <span className="text-sm font-bold text-indigo-700 dark:text-indigo-400">{formatDistance(distanceM)}</span>
+          {/* Viewing Distance */}
+          <div className="border border-black dark:border-white p-4 space-y-3">
+            <div className="flex items-center justify-between text-xs font-mono">
+              <span className="uppercase tracking-widest text-neutral-500">Viewing Distance</span>
+              <span className="font-bold">{formatDistance(distanceM)}</span>
             </div>
             <input
               type="range"
@@ -362,20 +358,20 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
             />
             <div className="flex flex-wrap gap-1.5">
               {[
-                { label: '40 cm (Reading)', v: 0.4 },
-                { label: '1 m', v: 1.0 },
-                { label: '2 m', v: 2.0 },
-                { label: '3 m (10 ft)', v: 3.0 },
-                { label: '4 m', v: 4.0 },
-                { label: '6 m (20 ft)', v: 6.0 },
+                { label: '0.4M', v: 0.4 },
+                { label: '1.0M', v: 1.0 },
+                { label: '2.0M', v: 2.0 },
+                { label: '3.0M', v: 3.0 },
+                { label: '4.0M', v: 4.0 },
+                { label: '6.0M', v: 6.0 },
               ].map((d) => (
                 <button
                   key={d.v}
                   onClick={() => setDistanceM(d.v)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${
+                  className={`px-3 py-1 text-[11px] font-mono font-bold border transition ${
                     Math.abs(distanceM - d.v) < 0.05
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-indigo-400'
+                      ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white'
+                      : 'border-neutral-400 dark:border-neutral-700 hover:border-black dark:hover:border-white'
                   }`}
                 >
                   {d.label}
@@ -384,31 +380,31 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
             </div>
           </div>
 
-          {/* Computed preview strip */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 rounded-2xl px-4 py-3 text-emerald-900 dark:text-emerald-200">
+          {/* Readout Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono bg-neutral-100 dark:bg-neutral-900 border border-neutral-400 dark:border-neutral-700 px-4 py-3">
             <span>
-              Est. screen: <strong>{physical.widthCm.toFixed(1)} × {physical.heightCm.toFixed(1)} cm</strong> ({physical.diagInches.toFixed(1)}")
+              EST: <strong>{physical.widthCm.toFixed(1)} × {physical.heightCm.toFixed(1)} CM</strong> ({physical.diagInches.toFixed(1)}")
             </span>
             <span>
-              20/20 letter @ {distanceM.toFixed(1)}m ={' '}
-              <strong>{(5 * distanceM * 1000 * Math.tan((1 / 60) * (Math.PI / 180))).toFixed(2)} mm</strong> tall
+              20/20 @ {distanceM.toFixed(1)}M ={' '}
+              <strong>{(5 * distanceM * 1000 * Math.tan((1 / 60) * (Math.PI / 180))).toFixed(2)} MM</strong>
             </span>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
+        <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-black dark:border-white bg-neutral-50 dark:bg-neutral-950">
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+            className="px-4 py-2.5 text-xs font-mono font-bold uppercase tracking-widest border border-neutral-400 dark:border-neutral-700 hover:border-black dark:hover:border-white"
           >
             Cancel
           </button>
           <button
             onClick={tab === 'card' ? handleApplyCard : tab === 'manual' ? handleApplyManual : handleApplyAuto}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-black dark:bg-white text-white dark:text-black text-xs font-mono font-bold uppercase tracking-widest hover:opacity-80 transition"
           >
-            <Check className="w-4 h-4" />
+            <Check className="w-3.5 h-3.5" />
             Save Calibration
           </button>
         </div>

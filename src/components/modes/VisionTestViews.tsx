@@ -77,16 +77,16 @@ export const AcuityDisplayView: React.FC<{
       </div>
 
       {/* Subtle calibrated readout footer */}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-3 px-4 py-1.5 rounded-full bg-slate-100/95 border border-slate-200 text-xs font-mono text-slate-600 max-w-[95%]">
-        <span>LogMAR <strong>{config.logMAR.toFixed(1)}</strong></span>
-        <span>·</span>
-        <span>Snellen <strong>{logMARToSnellen20(config.logMAR)}</strong> ({logMARToSnellen6(config.logMAR)})</span>
-        <span>·</span>
-        <span>Dec <strong>{logMARToDecimal(config.logMAR)}</strong></span>
-        <span>·</span>
-        <span>{heightMm.toFixed(1)} mm</span>
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-3 px-4 py-1.5 bg-white border border-black text-xs font-mono text-black max-w-[95%]">
+        <span>LOGMAR <strong>{config.logMAR.toFixed(2)}</strong></span>
+        <span>/</span>
+        <span><strong>{logMARToSnellen20(config.logMAR)}</strong> ({logMARToSnellen6(config.logMAR)})</span>
+        <span>/</span>
+        <span>DEC <strong>{logMARToDecimal(config.logMAR)}</strong></span>
+        <span>/</span>
+        <span>{heightMm.toFixed(1)}MM</span>
         {heightPx > clampedPx + 2 && (
-          <span className="text-amber-600 font-semibold">(capped to screen)</span>
+          <span className="bg-black text-white px-1.5 py-0.5 text-[10px] font-bold uppercase">Capped</span>
         )}
       </div>
     </div>
@@ -158,12 +158,12 @@ export const LegibilityDisplayView: React.FC<{
 
   const wcagBadge =
     contrastRatio >= 7
-      ? { label: 'AAA', cls: 'bg-emerald-600 text-white' }
+      ? { label: 'AAA', cls: 'bg-black text-white' }
       : contrastRatio >= 4.5
-        ? { label: 'AA', cls: 'bg-indigo-600 text-white' }
+        ? { label: 'AA', cls: 'bg-neutral-700 text-white' }
         : contrastRatio >= 3
-          ? { label: 'AA Large', cls: 'bg-amber-500 text-white' }
-          : { label: 'Low', cls: 'bg-rose-600 text-white' };
+          ? { label: 'AA LG', cls: 'bg-neutral-400 text-black' }
+          : { label: 'LOW', cls: 'border border-dashed border-black text-black' };
 
   return (
     <div
@@ -190,16 +190,16 @@ export const LegibilityDisplayView: React.FC<{
       </div>
 
       {config.showBaselineInfo && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-2.5 px-4 py-1.5 rounded-full bg-white/95 text-slate-800 border border-slate-300 shadow-sm text-xs font-mono max-w-[95%]">
-          <span>{preset.label}</span>
-          <span>·</span>
-          <span>{config.fontSizePx}px ({physMm.toFixed(1)} mm)</span>
-          <span>·</span>
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-2.5 px-4 py-1.5 bg-white text-black border border-black text-[11px] font-mono max-w-[95%]">
+          <span className="uppercase">{preset.label}</span>
+          <span>/</span>
+          <span>{config.fontSizePx}PX ({physMm.toFixed(1)}MM)</span>
+          <span>/</span>
           <span>WCAG <strong>{contrastRatio.toFixed(2)}:1</strong></span>
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${wcagBadge.cls}`}>
+          <span className={`px-1.5 py-0.5 text-[10px] font-bold ${wcagBadge.cls}`}>
             {wcagBadge.label}
           </span>
-          {config.blurPx > 0 && <span>· Blur {config.blurPx.toFixed(1)}px</span>}
+          {config.blurPx > 0 && <span>/ BLUR {config.blurPx.toFixed(1)}PX</span>}
         </div>
       )}
     </div>
@@ -255,8 +255,8 @@ export const AstigmatismDisplayView: React.FC<{
               Cover one eye. Do all radiating lines look equally dark and crisp?
             </p>
             {config.highlightedHour !== null ? (
-              <p className="text-xs font-semibold text-emerald-700">
-                Selected clearest axis: {config.highlightedHour} o&apos;clock (~{(config.highlightedHour % 6) * 30}° meridian)
+              <p className="text-xs font-mono font-bold uppercase text-black">
+                Selected axis: {config.highlightedHour} o&apos;clock (~{(config.highlightedHour % 6) * 30}° meridian)
               </p>
             ) : (
               <p className="text-xs text-slate-500">
@@ -359,8 +359,8 @@ export const AmslerDisplayView: React.FC<{
       }}
     >
       {isShrunk && (
-        <div className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-semibold">
-          Grid scaled to {actualCm.toFixed(1)}×{actualCm.toFixed(1)} cm to fit screen (target {config.gridSizeCm}×{config.gridSizeCm} cm)
+        <div className="px-3 py-1 bg-black text-white border border-black text-[10px] font-mono uppercase tracking-wider">
+          Scaled to {actualCm.toFixed(1)}×{actualCm.toFixed(1)} cm (target {config.gridSizeCm}×{config.gridSizeCm} cm)
         </div>
       )}
       <div
@@ -390,11 +390,11 @@ export const AmslerDisplayView: React.FC<{
                 onPointerEnter={() => {
                   if (isDrawingRef.current) onToggleCell?.(key);
                 }}
-                className="transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-black"
                 style={{
                   borderRight: c < squares - 1 ? `1px solid ${line}` : undefined,
                   borderBottom: r < squares - 1 ? `1px solid ${line}` : undefined,
-                  backgroundColor: marked ? 'rgba(225, 29, 72, 0.55)' : 'transparent',
+                  backgroundColor: marked ? (config.inverted ? 'rgba(255, 255, 255, 0.55)' : 'rgba(0, 0, 0, 0.45)') : 'transparent',
                 }}
                 aria-label={`Grid cell ${r + 1},${c + 1}${marked ? ' (marked)' : ''}`}
               />
@@ -411,10 +411,10 @@ export const AmslerDisplayView: React.FC<{
           }}
         />
       </div>
-      <div className={`text-xs text-center max-w-md ${config.inverted ? 'text-slate-300' : 'text-slate-600'}`}>
-        Fixate on the center dot with one eye covered. Tap or drag squares that look wavy, blurred, or missing.
+      <div className={`text-xs font-mono text-center max-w-md ${config.inverted ? 'text-neutral-300' : 'text-neutral-600'}`}>
+        Fixate center dot with one eye covered. Tap or drag distorted/missing squares.
         {config.markedCells.length > 0 && (
-          <span className="ml-2 font-bold text-rose-600">{config.markedCells.length} marked</span>
+          <span className="ml-2 font-bold bg-black text-white px-1.5 py-0.5">{config.markedCells.length} MARKED</span>
         )}
       </div>
     </div>

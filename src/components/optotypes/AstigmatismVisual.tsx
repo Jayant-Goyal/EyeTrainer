@@ -28,7 +28,7 @@ export const AstigmatismClockDial: React.FC<ClockProps> = ({ sizePx, highlighted
         const rad = (angleDeg * Math.PI) / 180;
         const perpRad = rad + Math.PI / 2;
         const isSelected = highlightedHour === hour;
-        const strokeColor = isSelected ? '#059669' : '#0f172a';
+        const strokeColor = isSelected ? '#000000' : '#737373';
         const offsets = [-6, 0, 6]; // classic triple radiating lines per clock hour
 
         const labelR = 175;
@@ -51,13 +51,13 @@ export const AstigmatismClockDial: React.FC<ClockProps> = ({ sizePx, highlighted
                   y1={cy + Math.sin(rad) * innerR + oy}
                   x2={cx + Math.cos(rad) * outerR + ox}
                   y2={cy + Math.sin(rad) * outerR + oy}
-                  stroke={strokeColor}
-                  strokeWidth={isSelected ? 4 : 3}
+                  stroke={highlightedHour === null ? '#000000' : strokeColor}
+                  strokeWidth={isSelected ? 5 : 3}
                   strokeLinecap="butt"
                 />
               );
             })}
-            <circle cx={lx} cy={ly} r="14" fill={isSelected ? '#059669' : 'transparent'} />
+            <circle cx={lx} cy={ly} r="14" fill={isSelected ? '#000000' : 'transparent'} />
             <text
               x={lx}
               y={ly + 1}
@@ -65,7 +65,7 @@ export const AstigmatismClockDial: React.FC<ClockProps> = ({ sizePx, highlighted
               dominantBaseline="middle"
               fontSize="15"
               fontWeight="700"
-              fill={isSelected ? '#ffffff' : '#334155'}
+              fill={isSelected ? '#ffffff' : '#000000'}
             >
               {hour}
             </text>

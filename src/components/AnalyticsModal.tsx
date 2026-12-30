@@ -1,12 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
-  Flame,
   Plus,
   Trash2,
   TrendingUp,
   Upload,
-  User,
   X,
 } from 'lucide-react';
 import type { EyeSide, SessionRecord, UserProfile } from '../types';
@@ -33,10 +31,11 @@ interface Props {
   onClose: () => void;
 }
 
-const EYE_COLORS: Record<EyeSide, string> = {
-  OD: '#059669',
-  OS: '#4f46e5',
-  OU: '#0284c7',
+// Distinct stroke styles so OD / OS / OU are unmistakably clear in pure black & white
+const EYE_STYLES: Record<EyeSide, { dash?: string; shape: 'circle' | 'square' | 'diamond' }> = {
+  OD: { dash: undefined, shape: 'circle' },
+  OS: { dash: '6 3', shape: 'square' },
+  OU: { dash: '2 3', shape: 'diamond' },
 };
 
 const MiniLineChart: React.FC<{
@@ -48,11 +47,11 @@ const MiniLineChart: React.FC<{
 }> = ({ title, subtitle, points, lowerIsBetter = false, unit = '' }) => {
   if (points.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 bg-slate-50/70 dark:bg-slate-800/40">
-        <div className="text-sm font-bold text-slate-900 dark:text-white">{title}</div>
-        <div className="text-xs text-slate-500 mt-0.5">{subtitle}</div>
-        <div className="h-28 flex items-center justify-center text-xs text-slate-400">
-          Complete a session to see your trend chart
+      <div className="border border-neutral-400 dark:border-neutral-700 p-4 optical-grid-bg">
+        <div className="text-xs font-mono font-bold uppercase tracking-wider">{title}</div>
+        <div className="text-[10px] font-mono text-neutral-500 mt-0.5">{subtitle}</div>
+        <div className="h-24 flex items-center justify-center text-[10px] font-mono uppercase tracking-widest text-neutral-400">
+          No Data
         </div>
       </div>
     );
@@ -78,29 +77,26 @@ const MiniLineChart: React.FC<{
       : h - padY - norm * (h - padY * 2);
   };
 
-  // Draw separate paths per eye so OD / OS / OU lines never zigzag together
   const eyes: EyeSide[] = ['OD', 'OS', 'OU'];
   const latest = points[points.length - 1];
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 bg-white dark:bg-slate-900">
+    <div className="border border-black dark:border-white p-4 bg-white dark:bg-neutral-950">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="text-sm font-bold text-slate-900 dark:text-white">{title}</div>
-          <div className="text-[11px] text-slate-500">{subtitle}</div>
+          <div className="text-xs font-mono font-bold uppercase tracking-wider">{title}</div>
+          <div className="text-[10px] font-mono text-neutral-500">{subtitle}</div>
         </div>
-        <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">
-          Latest ({latest.eye}): {latest.value.toFixed(2)}{unit}
+        <span className="text-[11px] font-mono font-bold bg-black text-white dark:bg-white dark:text-black px-1.5 py-0.5">
+          {latest.eye}: {latest.value.toFixed(2)}{unit}
         </span>
       </div>
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-28 mt-2">
-        <line x1={padX} y1={padY} x2={w - padX} y2={padY} stroke="currentColor" strokeOpacity="0.08" />
-        <line x1={padX} y1={h / 2} x2={w - padX} y2={h / 2} stroke="currentColor" strokeOpacity="0.08" />
-        <line x1={padX} y1={h - padY} x2={w - padX} y2={h - padY} stroke="currentColor" strokeOpacity="0.08" />
+      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-28 mt-2 text-black dark:text-white">
+        <line x1={padX} y1={padY} x2={w - padX} y2={padY} stroke="currentColor" strokeOpacity="0.16" />
+        <line x1={padX} y1={h / 2} x2={w - padX} y2={h / 2} stroke="currentColor" strokeOpacity="0.16" strokeDasharray="3 3" />
+        <line x1={padX} y1={h - padY} x2={w - padX} y2={h - padY} stroke="currentColor" strokeOpacity="0.16" />
         {eyes.map((eye) => {
-          const series = points
-            .map((p, idx) => ({ p, idx }))
-            .filter((item) => item.p.eye === eye);
+          const series = points.map((p, idx) => ({ p, idx })).filter((item) => item.p.eye === eye);
           if (series.length < 2) return null;
           const pathD = series
             .map((s, k) => `${k === 0 ? 'M' : 'L'} ${toX(s.idx).toFixed(1)} ${toY(s.p.value).toFixed(1)}`)
@@ -110,35 +106,50 @@ const MiniLineChart: React.FC<{
               key={eye}
               d={pathD}
               fill="none"
-              stroke={EYE_COLORS[eye]}
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              opacity="0.85"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeDasharray={EYE_STYLES[eye].dash}
             />
           );
         })}
-        {points.map((p, i) => (
-          <circle
-            key={`${p.label}-${i}`}
-            cx={toX(i)}
-            cy={toY(p.value)}
-            r="4.5"
-            fill={EYE_COLORS[p.eye]}
-            stroke="#ffffff"
-            strokeWidth="1.5"
-          >
-            <title>{`${p.label} (${p.eye}): ${p.value.toFixed(2)}${unit}`}</title>
-          </circle>
-        ))}
+        {points.map((p, i) => {
+          const x = toX(i);
+          const y = toY(p.value);
+          if (p.eye === 'OS') {
+            return (
+              <rect
+                key={`${p.label}-${i}`}
+                x={x - 3.5}
+                y={y - 3.5}
+                width="7"
+                height="7"
+                fill="currentColor"
+              >
+                <title>{`${p.label} (${p.eye}): ${p.value.toFixed(2)}${unit}`}</title>
+              </rect>
+            );
+          }
+          if (p.eye === 'OU') {
+            return (
+              <polygon
+                key={`${p.label}-${i}`}
+                points={`${x},${y - 4.5} ${x + 4.5},${y} ${x},${y + 4.5} ${x - 4.5},${y}`}
+                fill="currentColor"
+              >
+                <title>{`${p.label} (${p.eye}): ${p.value.toFixed(2)}${unit}`}</title>
+              </polygon>
+            );
+          }
+          return (
+            <circle key={`${p.label}-${i}`} cx={x} cy={y} r="3.8" fill="currentColor">
+              <title>{`${p.label} (${p.eye}): ${p.value.toFixed(2)}${unit}`}</title>
+            </circle>
+          );
+        })}
       </svg>
-      <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1">
-        <span>{lowerIsBetter ? 'Higher = Better (lower value)' : 'Higher = Better'}</span>
-        <span className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-600" />OD</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-indigo-600" />OS</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-sky-600" />OU</span>
-        </span>
+      <div className="flex items-center justify-between text-[9px] font-mono uppercase tracking-wider text-neutral-500 mt-1">
+        <span>{lowerIsBetter ? '↑ Lower = Better' : '↑ Higher = Better'}</span>
+        <span>● OD · ■ OS · ◆ OU</span>
       </div>
     </div>
   );
@@ -169,9 +180,10 @@ export const AnalyticsModal: React.FC<Props> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const profileSessions = useMemo(() => {
-    return sessions.filter((s) => s.profileId === activeProfileId && (eyeFilter === 'ALL' || s.eye === eyeFilter));
-  }, [sessions, activeProfileId, eyeFilter]);
+  const profileSessions = useMemo(
+    () => sessions.filter((s) => s.profileId === activeProfileId && (eyeFilter === 'ALL' || s.eye === eyeFilter)),
+    [sessions, activeProfileId, eyeFilter]
+  );
 
   const streak = useMemo(() => computeStreakDays(sessions, activeProfileId), [sessions, activeProfileId]);
   const totalMinutes = useMemo(
@@ -232,9 +244,9 @@ export const AnalyticsModal: React.FC<Props> = ({
       const res = importBackupJSON(String(reader.result || ''));
       if (res.ok) {
         onSessionsImported(res.profiles, res.sessions);
-        setImportMsg(`Imported ${res.sessions.length} valid sessions successfully.`);
+        setImportMsg(`IMPORTED ${res.sessions.length} SESSIONS.`);
       } else {
-        setImportMsg(res.error || 'Import failed.');
+        setImportMsg(res.error || 'IMPORT FAILED.');
       }
       e.target.value = '';
     };
@@ -243,7 +255,7 @@ export const AnalyticsModal: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label="Profiles, Progress and Data"
@@ -251,19 +263,19 @@ export const AnalyticsModal: React.FC<Props> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl">
+      <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto bg-white dark:bg-neutral-950 border border-black dark:border-white corner-ticks">
         {/* Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+        <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-white dark:bg-neutral-950 border-b border-black dark:border-white">
           <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-emerald-600" />
-              Profiles, Progress &amp; Data
+            <div className="text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">LOG // LOCAL-ARCHIVE</div>
+            <h2 className="text-lg font-black uppercase tracking-tight flex items-center gap-2">
+              <TrendingUp className="w-4 h-4" />
+              Profiles, Telemetry &amp; Export
             </h2>
-            <p className="text-xs text-slate-500">100% stored locally in your browser. Zero cloud tracking.</p>
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+            className="p-2 border border-transparent hover:border-black dark:hover:border-white transition"
             aria-label="Close analytics"
           >
             <X className="w-5 h-5" />
@@ -273,33 +285,25 @@ export const AnalyticsModal: React.FC<Props> = ({
         <div className="p-6 space-y-6">
           {/* Profile bar */}
           <div className="space-y-3">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Profiles</div>
+            <div className="text-[10px] font-mono font-bold uppercase tracking-[0.25em] text-neutral-500">Subjects</div>
             <div className="flex flex-wrap items-center gap-2">
               {profiles.map((p) => (
                 <div
                   key={p.id}
-                  className={`inline-flex items-center gap-2 pl-2 pr-2.5 py-1.5 rounded-full border text-xs font-semibold transition ${
+                  className={`inline-flex items-center gap-2 pl-2 pr-2.5 py-1.5 border text-xs font-mono font-bold transition ${
                     p.id === activeProfileId
-                      ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                      ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white'
+                      : 'border-neutral-400 dark:border-neutral-700'
                   }`}
                 >
-                  <button
-                    onClick={() => onSelectProfile(p.id)}
-                    className="inline-flex items-center gap-1.5"
-                  >
-                    <span
-                      className="w-5 h-5 rounded-full text-white flex items-center justify-center text-[10px] font-bold"
-                      style={{ backgroundColor: /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(p.avatarColor) ? p.avatarColor : '#059669' }}
-                    >
-                      {p.name.slice(0, 1).toUpperCase()}
-                    </span>
+                  <button onClick={() => onSelectProfile(p.id)} className="inline-flex items-center gap-1.5">
+                    <span className="text-[10px] opacity-60">[{p.name.slice(0, 1).toUpperCase()}]</span>
                     {p.name}
                   </button>
                   {profiles.length > 1 && (
                     <button
                       onClick={() => onDeleteProfile(p.id)}
-                      className="text-slate-400 hover:text-rose-600 ml-0.5"
+                      className="opacity-60 hover:opacity-100 ml-0.5"
                       title="Delete profile & its sessions"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -307,18 +311,18 @@ export const AnalyticsModal: React.FC<Props> = ({
                   )}
                 </div>
               ))}
-              <div className="inline-flex items-center gap-1.5">
+              <div className="inline-flex items-center gap-1">
                 <input
                   value={newName}
                   maxLength={60}
                   onChange={(e) => setNewName(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleCreateProfile()}
-                  placeholder="New profile name"
-                  className="px-3 py-1.5 rounded-full border border-slate-300 dark:border-slate-700 bg-transparent text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 w-36"
+                  placeholder="NEW SUBJECT"
+                  className="px-3 py-1.5 border border-black dark:border-white bg-transparent text-xs font-mono uppercase focus:outline-none w-36"
                 />
                 <button
                   onClick={handleCreateProfile}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-black text-white dark:bg-white dark:text-black text-xs font-mono font-bold uppercase"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add
@@ -327,37 +331,31 @@ export const AnalyticsModal: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* KPI Summary */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 bg-slate-50/70 dark:bg-slate-800/40">
-              <div className="text-xs text-slate-500 flex items-center gap-1">
-                <Flame className="w-3.5 h-3.5 text-amber-500" />
-                Daily Streak
-              </div>
-              <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">{streak} days</div>
+          {/* KPI Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 border-t border-l border-black dark:border-white">
+            <div className="p-4 border-r border-b border-black dark:border-white">
+              <div className="text-[10px] font-mono uppercase tracking-widest text-neutral-500">Streak</div>
+              <div className="text-3xl font-black font-mono mt-1">{String(streak).padStart(2, '0')}D</div>
             </div>
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 bg-slate-50/70 dark:bg-slate-800/40">
-              <div className="text-xs text-slate-500">Saved Sessions</div>
-              <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">{profileSessions.length}</div>
+            <div className="p-4 border-r border-b border-black dark:border-white">
+              <div className="text-[10px] font-mono uppercase tracking-widest text-neutral-500">Records</div>
+              <div className="text-3xl font-black font-mono mt-1">{String(profileSessions.length).padStart(2, '0')}</div>
             </div>
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 bg-slate-50/70 dark:bg-slate-800/40">
-              <div className="text-xs text-slate-500">Active Minutes</div>
-              <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">{totalMinutes} min</div>
+            <div className="p-4 border-r border-b border-black dark:border-white">
+              <div className="text-[10px] font-mono uppercase tracking-widest text-neutral-500">Active</div>
+              <div className="text-3xl font-black font-mono mt-1">{String(totalMinutes).padStart(2, '0')}M</div>
             </div>
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 bg-slate-50/70 dark:bg-slate-800/40">
-              <div className="text-xs text-slate-500 flex items-center gap-1">
-                <User className="w-3.5 h-3.5 text-indigo-500" />
-                Eye Filter
-              </div>
+            <div className="p-4 border-r border-b border-black dark:border-white">
+              <div className="text-[10px] font-mono uppercase tracking-widest text-neutral-500">Eye Filter</div>
               <div className="flex gap-1 mt-2">
                 {(['ALL', 'OD', 'OS', 'OU'] as const).map((e) => (
                   <button
                     key={e}
                     onClick={() => setEyeFilter(e)}
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                    className={`px-2 py-0.5 border text-[10px] font-mono font-bold ${
                       eyeFilter === e
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                        ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white'
+                        : 'border-neutral-400 dark:border-neutral-700'
                     }`}
                   >
                     {e}
@@ -369,69 +367,44 @@ export const AnalyticsModal: React.FC<Props> = ({
 
           {/* Trend Charts */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <MiniLineChart
-              title="Visual Acuity Trend"
-              subtitle="LogMAR (0.0 = 20/20)"
-              points={acuityPoints}
-              lowerIsBetter
-            />
-            <MiniLineChart
-              title="Contrast Sensitivity"
-              subtitle="Pelli-Robson logCS"
-              points={contrastPoints}
-            />
-            <MiniLineChart
-              title="Gabor Threshold"
-              subtitle="Minimum % contrast"
-              points={gaborPoints}
-              lowerIsBetter
-              unit="%"
-            />
+            <MiniLineChart title="Acuity" subtitle="LogMAR (0.0 = 20/20)" points={acuityPoints} lowerIsBetter />
+            <MiniLineChart title="Contrast" subtitle="Pelli-Robson logCS" points={contrastPoints} />
+            <MiniLineChart title="Gabor" subtitle="Threshold % contrast" points={gaborPoints} lowerIsBetter unit="%" />
           </div>
 
-          {/* Recent History Table */}
+          {/* History Ledger */}
           <div className="space-y-2">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Recent Sessions</div>
+            <div className="text-[10px] font-mono font-bold uppercase tracking-[0.25em] text-neutral-500">Session Ledger</div>
             {profileSessions.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-sm text-slate-400">
-                No sessions saved for this profile &amp; eye filter yet.
+              <div className="border border-dashed border-neutral-500 p-8 text-center text-xs font-mono uppercase tracking-widest text-neutral-500">
+                Empty Ledger
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500">
+              <div className="overflow-x-auto border border-black dark:border-white">
+                <table className="w-full text-left text-xs font-mono">
+                  <thead className="bg-black text-white dark:bg-white dark:text-black uppercase text-[10px] tracking-wider">
                     <tr>
-                      <th className="py-2.5 px-3 font-semibold">Date</th>
-                      <th className="py-2.5 px-3 font-semibold">Mode</th>
-                      <th className="py-2.5 px-3 font-semibold">Eye</th>
-                      <th className="py-2.5 px-3 font-semibold">Result</th>
-                      <th className="py-2.5 px-3 font-semibold">Acc.</th>
-                      <th className="py-2.5 px-3 font-semibold">Dist.</th>
-                      <th className="py-2.5 px-3 font-semibold">Notes</th>
+                      <th className="py-2.5 px-3">Date</th>
+                      <th className="py-2.5 px-3">Mode</th>
+                      <th className="py-2.5 px-3">Eye</th>
+                      <th className="py-2.5 px-3">Result</th>
+                      <th className="py-2.5 px-3">Acc</th>
+                      <th className="py-2.5 px-3">Dist</th>
+                      <th className="py-2.5 px-3">Notes</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y divide-neutral-300 dark:divide-neutral-800">
                     {profileSessions.slice(0, 40).map((s) => (
-                      <tr key={s.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                        <td className="py-2 px-3 whitespace-nowrap text-slate-500">
+                      <tr key={s.id} className="hover:bg-neutral-100 dark:hover:bg-neutral-900">
+                        <td className="py-2 px-3 whitespace-nowrap text-neutral-500">
                           {new Date(s.timestamp).toLocaleDateString()} {new Date(s.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </td>
-                        <td className="py-2 px-3 font-semibold text-slate-800 dark:text-slate-100">
-                          {getModeMeta(s.mode)?.shortTitle ?? s.mode}
-                        </td>
-                        <td className="py-2 px-3">
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold text-[10px]">
-                            {s.eye}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                          {s.primaryMetricDisplay}
-                        </td>
-                        <td className="py-2 px-3 font-mono text-slate-600 dark:text-slate-300">
-                          {s.accuracyPct !== undefined ? `${s.accuracyPct}%` : '—'}
-                        </td>
-                        <td className="py-2 px-3 font-mono text-slate-500">{s.distanceMeters.toFixed(1)}m</td>
-                        <td className="py-2 px-3 text-slate-500 max-w-[160px] truncate" title={s.notes || ''}>
+                        <td className="py-2 px-3 font-bold">{getModeMeta(s.mode)?.shortTitle ?? s.mode}</td>
+                        <td className="py-2 px-3">[{s.eye}]</td>
+                        <td className="py-2 px-3 font-bold">{s.primaryMetricDisplay}</td>
+                        <td className="py-2 px-3">{s.accuracyPct !== undefined ? `${s.accuracyPct}%` : '—'}</td>
+                        <td className="py-2 px-3 text-neutral-500">{s.distanceMeters.toFixed(1)}M</td>
+                        <td className="py-2 px-3 text-neutral-500 max-w-[160px] truncate" title={s.notes || ''}>
                           {s.notes || '—'}
                         </td>
                       </tr>
@@ -443,48 +416,48 @@ export const AnalyticsModal: React.FC<Props> = ({
           </div>
 
           {/* Export / Import */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-black dark:border-white">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => downloadFile(exportAllDataJSON(), `optipair-backup-${new Date().toISOString().slice(0, 10)}.json`, 'application/json')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-black dark:border-white text-[11px] font-mono font-bold uppercase hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition"
               >
                 <Download className="w-3.5 h-3.5" />
-                Export JSON
+                JSON
               </button>
               <button
                 onClick={() => downloadFile(exportSessionsCSV(sessions, profiles), `optipair-sessions-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-black dark:border-white text-[11px] font-mono font-bold uppercase hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition"
               >
                 <Download className="w-3.5 h-3.5" />
-                Export CSV
+                CSV
               </button>
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-black dark:border-white text-[11px] font-mono font-bold uppercase hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition"
               >
                 <Upload className="w-3.5 h-3.5" />
-                Import JSON
+                Import
               </button>
               <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={handleImportFile} className="hidden" />
             </div>
 
             {confirmClear ? (
               <div className="inline-flex items-center gap-2">
-                <span className="text-xs text-rose-600 font-semibold">Delete all local data?</span>
+                <span className="text-[11px] font-mono font-bold uppercase">Purge All?</span>
                 <button
                   onClick={() => {
                     clearAllData();
                     setConfirmClear(false);
                     onClearAll();
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold"
+                  className="px-3 py-1.5 bg-black text-white dark:bg-white dark:text-black text-[11px] font-mono font-bold uppercase"
                 >
-                  Confirm Delete
+                  Confirm
                 </button>
                 <button
                   onClick={() => setConfirmClear(false)}
-                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs"
+                  className="px-2.5 py-1.5 border border-neutral-400 text-[11px] font-mono uppercase"
                 >
                   Cancel
                 </button>
@@ -492,16 +465,16 @@ export const AnalyticsModal: React.FC<Props> = ({
             ) : (
               <button
                 onClick={() => setConfirmClear(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-neutral-400 dark:border-neutral-700 text-[11px] font-mono uppercase hover:border-black dark:hover:border-white transition"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                Clear Data
+                Purge Data
               </button>
             )}
           </div>
 
           {importMsg && (
-            <div className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+            <div className="text-xs font-mono border border-black dark:border-white px-3 py-2 bg-neutral-100 dark:bg-neutral-900">
               {importMsg}
             </div>
           )}

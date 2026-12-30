@@ -23,6 +23,13 @@
 
   body {
     font-family: var(--font-sans);
+    background-color: #ffffff;
+    color: #000000;
+  }
+
+  .dark body {
+    background-color: #0a0a0a;
+    color: #ffffff;
   }
 }
 
@@ -32,64 +39,127 @@
   letter-spacing: 0.1em;
 }
 
-.font-atkinson {
-  font-family: var(--font-atkinson);
+.font-atkinson { font-family: var(--font-atkinson); }
+.font-lexend { font-family: var(--font-dyslexic); }
+.font-devanagari { font-family: var(--font-devanagari); }
+.font-tamil { font-family: var(--font-tamil); }
+.font-arabic { font-family: var(--font-arabic); }
+.font-sc { font-family: var(--font-sc); }
+
+/* Subtle architectural calibration dot-grid background */
+.optical-grid-bg {
+  background-image: radial-gradient(rgba(0, 0, 0, 0.14) 0.75px, transparent 0.75px);
+  background-size: 20px 20px;
 }
 
-.font-lexend {
-  font-family: var(--font-dyslexic);
+.dark .optical-grid-bg {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 0.75px, transparent 0.75px);
+  background-size: 20px 20px;
 }
 
-.font-devanagari {
-  font-family: var(--font-devanagari);
+/* Precision optical ruler strip (repeating mm ticks) */
+.optical-ruler {
+  height: 10px;
+  background-image:
+    repeating-linear-gradient(to right, currentColor 0, currentColor 1px, transparent 1px, transparent 40px),
+    repeating-linear-gradient(to right, currentColor 0, currentColor 1px, transparent 1px, transparent 8px);
+  background-size: 100% 10px, 100% 5px;
+  background-position: bottom left;
+  background-repeat: no-repeat;
+  opacity: 0.28;
 }
 
-.font-tamil {
-  font-family: var(--font-tamil);
+/* Exposed optical corner registration ticks */
+.corner-ticks {
+  position: relative;
 }
 
-.font-arabic {
-  font-family: var(--font-arabic);
+.corner-ticks::before,
+.corner-ticks::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  border-color: currentColor;
+  opacity: 0.55;
 }
 
-.font-sc {
-  font-family: var(--font-sc);
+.corner-ticks::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid;
+  border-left: 2px solid;
 }
 
-/* Custom crisp range slider */
+.corner-ticks::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid;
+  border-right: 2px solid;
+}
+
+/* Precision Braun/phoropter fader slider */
 input[type='range'].opti-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 6px;
-  border-radius: 9999px;
-  background: rgb(226 232 240);
+  height: 2px;
+  border-radius: 0;
+  background: #a3a3a3;
   outline: none;
 }
 
 .dark input[type='range'].opti-slider {
-  background: rgb(51 65 85);
+  background: #525252;
 }
 
 input[type='range'].opti-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 20px;
+  width: 10px;
   height: 20px;
-  border-radius: 9999px;
-  background: #059669;
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+  border-radius: 0;
+  background: #000000;
+  border: 1px solid #000000;
   cursor: pointer;
+  transition: transform 80ms ease;
+}
+
+.dark input[type='range'].opti-slider::-webkit-slider-thumb {
+  background: #ffffff;
+  border: 1px solid #ffffff;
+}
+
+input[type='range'].opti-slider::-webkit-slider-thumb:hover {
+  transform: scaleY(1.15);
 }
 
 input[type='range'].opti-slider::-moz-range-thumb {
-  width: 20px;
+  width: 10px;
   height: 20px;
-  border-radius: 9999px;
-  background: #059669;
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+  border-radius: 0;
+  background: #000000;
+  border: 1px solid #000000;
   cursor: pointer;
+}
+
+.dark input[type='range'].opti-slider::-moz-range-thumb {
+  background: #ffffff;
+  border: 1px solid #ffffff;
+}
+
+/* Stark monochrome checkboxes */
+input[type='checkbox'] {
+  accent-color: #000000;
+}
+
+.dark input[type='checkbox'] {
+  accent-color: #ffffff;
+}
+
+/* Grayscale theme surface */
+.mist-surface {
+  filter: none;
 }
 
 .no-select {
@@ -102,10 +172,10 @@ input[type='range'].opti-slider::-moz-range-thumb {
   touch-action: none;
 }
 
-/* Optically clean scrollbar */
+/* Sharp monochrome scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -113,12 +183,15 @@ input[type='range'].opti-slider::-moz-range-thumb {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.45);
-  border-radius: 9999px;
+  background: #737373;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.65);
+  background: #262626;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #e5e5e5;
 }
 
 @media print {

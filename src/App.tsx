@@ -298,11 +298,17 @@ export default function App() {
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2800);
   }, []);
 
-  // Theme class syncing (supports light / low-glare / dark)
+  // Theme class syncing (pure grayscale: light PAPER / mist GRAY / dark INK)
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', settings.theme === 'dark');
-    document.body.style.filter = settings.theme === 'low-glare' ? 'sepia(0.18) brightness(0.94)' : '';
+    if (settings.theme === 'low-glare') {
+      document.body.style.backgroundColor = '#e5e5e5';
+      document.body.style.filter = 'brightness(0.95)';
+    } else {
+      document.body.style.backgroundColor = '';
+      document.body.style.filter = '';
+    }
     saveSettings(settings);
   }, [settings]);
 
@@ -1521,42 +1527,42 @@ export default function App() {
     );
   }
 
-  // ==================== HUB / LANDING ====================
+  // ==================== HUB / LANDING (SWISS OPTICAL BRUTALIST) ====================
   if (role === 'hub') {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-        {/* Top Navbar */}
-        <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
-                <Eye className="w-5 h-5" />
+      <div className="min-h-screen bg-white dark:bg-neutral-950 text-black dark:text-white">
+        {/* Top Masthead Bar */}
+        <header className="sticky top-0 z-30 bg-white dark:bg-neutral-950 border-b border-black dark:border-white">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 bg-black dark:bg-white text-white dark:text-black flex items-center justify-center">
+                <Eye className="w-4 h-4" />
               </div>
-              <div>
-                <div className="font-extrabold text-base leading-none tracking-tight">OptiPair</div>
-                <div className="text-[10px] font-semibold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
-                  Eye Test &amp; Training Studio
-                </div>
+              <div className="flex items-baseline gap-2.5">
+                <span className="font-black text-base uppercase tracking-[0.12em] leading-none">OptiPair</span>
+                <span className="hidden sm:inline text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-500">
+                  VOL.03 // OPTICAL INSTRUMENT
+                </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 font-mono">
               <button
                 onClick={() => setShowCalibration(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:border-emerald-500 transition"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-black dark:border-white text-[10px] font-bold uppercase tracking-wider hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition"
               >
-                <Ruler className="w-3.5 h-3.5 text-emerald-600" />
-                <span className="hidden sm:inline">{phys.diagInches.toFixed(1)}" · {calibration.distanceMeters.toFixed(1)}m</span>
+                <Ruler className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{phys.diagInches.toFixed(1)}" / {calibration.distanceMeters.toFixed(1)}M</span>
               </button>
               <button
                 onClick={() => setShowAnalytics(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:border-indigo-500 transition"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-black dark:border-white text-[10px] font-bold uppercase tracking-wider hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition"
               >
-                <BarChart3 className="w-3.5 h-3.5 text-indigo-600" />
-                <span className="hidden sm:inline">Progress</span>
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Log</span>
                 {dailyStreak > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-                    {dailyStreak}d
+                  <span className="bg-black text-white dark:bg-white dark:text-black px-1 text-[9px]">
+                    {dailyStreak}D
                   </span>
                 )}
               </button>
@@ -1567,107 +1573,128 @@ export default function App() {
                     theme: s.theme === 'light' ? 'low-glare' : s.theme === 'low-glare' ? 'dark' : 'light',
                   }))
                 }
-                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-black dark:border-white text-[10px] font-bold uppercase tracking-wider hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition"
                 title={`Theme: ${settings.theme} (click to cycle)`}
               >
-                {settings.theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
-                <span className="hidden md:inline capitalize">{settings.theme === 'low-glare' ? 'Warm' : settings.theme}</span>
+                {settings.theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                <span className="hidden md:inline">
+                  {settings.theme === 'low-glare' ? 'MIST' : settings.theme === 'dark' ? 'INK' : 'PAPER'}
+                </span>
               </button>
             </div>
           </div>
+          <div className="optical-ruler w-full" />
         </header>
 
-        <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-10">
-          {/* Disclaimer Banner */}
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-12">
+          {/* Disclaimer Strip */}
           {settings.showDisclaimerBanner && (
-            <div className="flex items-start justify-between gap-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
+            <div className="flex items-start justify-between gap-3 border border-black dark:border-white bg-neutral-100 dark:bg-neutral-900 px-4 py-3 text-[11px] font-mono">
               <div className="flex items-start gap-2.5">
-                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                 <p>
-                  <strong>Educational &amp; screening tool only:</strong> OptiPair is not a medical device and cannot replace a comprehensive exam by an optometrist or ophthalmologist. Monitor color, brightness, and distance affect results.
+                  <strong>NOTICE // NON-MEDICAL:</strong> OptiPair is an educational screening &amp; training instrument. Monitor calibration, brightness, and viewing distance affect results. Not a substitute for a clinical eye exam.
                 </p>
               </div>
               <button
                 onClick={() => setSettings((s) => ({ ...s, showDisclaimerBanner: false }))}
-                className="text-amber-700 dark:text-amber-300 font-bold shrink-0"
+                className="border border-black dark:border-white px-2 py-0.5 text-[10px] font-bold uppercase hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black shrink-0 transition"
               >
-                Dismiss
+                OK
               </button>
             </div>
           )}
 
-          {/* Hero Dual-Device Setup */}
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-            <div className="lg:col-span-7 space-y-5">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-bold">
-                <Activity className="w-3.5 h-3.5" />
-                14 Calibrated Vision Tests &amp; Training Modes · 100% Local Privacy
+          {/* Monumental Hero Specimen Plate */}
+          <section className="grid grid-cols-1 lg:grid-cols-12 border border-black dark:border-white corner-ticks">
+            <div className="lg:col-span-8 p-6 sm:p-10 space-y-6 optical-grid-bg border-b lg:border-b-0 lg:border-r border-black dark:border-white">
+              <div className="flex flex-wrap items-center gap-3 text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">
+                <span>+ 14 SPECIMENS</span>
+                <span>/</span>
+                <span>LOGMAR -0.5 → 1.0</span>
+                <span>/</span>
+                <span>LOGCS 0.0 → 3.0</span>
+                <span>/</span>
+                <span>100% LOCAL</span>
               </div>
-              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08]">
-                Turn any two screens into a{' '}
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-indigo-600">
-                  wireless eye lab
+
+              <h1 className="text-5xl sm:text-7xl font-black uppercase tracking-[-0.04em] leading-[0.88]">
+                PRECISION
+                <br />
+                OPTICAL
+                <br />
+                <span className="inline-block bg-black text-white dark:bg-white dark:text-black px-3 py-0.5 mt-1">
+                  DUO LAB.
                 </span>
               </h1>
-              <p className="text-slate-600 dark:text-slate-400 text-base max-w-xl leading-relaxed">
-                Use your laptop, monitor, or tablet as the calibrated Display chart, and control tests eyes-free from your phone Remote via QR code. Works directly on GitHub Pages with zero backend.
+
+              <p className="text-xs sm:text-sm font-mono text-neutral-600 dark:text-neutral-400 max-w-xl leading-relaxed">
+                Pair any monitor, laptop, or tablet as your calibrated Display chart with a phone Remote over AES-256-GCM encrypted WebSockets. Zero backend. Zero tracking.
               </p>
 
-              <div className="flex flex-wrap gap-3 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 max-w-xl">
                 <button
                   onClick={startDisplayHost}
-                  className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-lg shadow-emerald-600/20 transition"
+                  className="group flex items-center justify-between px-5 py-4 bg-black text-white dark:bg-white dark:text-black border border-black dark:border-white font-mono text-xs font-bold uppercase tracking-[0.18em] hover:invert transition"
                 >
-                  <Monitor className="w-5 h-5" />
-                  Start as Display Screen
+                  <span className="inline-flex items-center gap-2.5">
+                    <Monitor className="w-4 h-4" />
+                    Unit 01 / Display
+                  </span>
+                  <span>→</span>
                 </button>
                 <button
                   onClick={() => setRole('remote')}
-                  className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-indigo-500 font-bold transition"
+                  className="group flex items-center justify-between px-5 py-4 bg-white dark:bg-neutral-950 border border-black dark:border-white font-mono text-xs font-bold uppercase tracking-[0.18em] hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition"
                 >
-                  <Smartphone className="w-5 h-5 text-indigo-600" />
-                  Open as Remote Phone
+                  <span className="inline-flex items-center gap-2.5">
+                    <Smartphone className="w-4 h-4" />
+                    Unit 02 / Remote
+                  </span>
+                  <span>→</span>
                 </button>
               </div>
             </div>
 
-            <div className="lg:col-span-5">
-              <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">How it works</span>
-                  <span className="text-[11px] font-mono text-emerald-600 font-bold">AES-GCM WSS</span>
-                </div>
-                <div className="space-y-3 text-sm">
-                  {[
-                    { n: '1', t: 'Calibrate Display', d: 'Auto-detect, enter screen inches, or match a bank card to true mm.' },
-                    { n: '2', t: 'Scan QR on Phone', d: 'Pair wirelessly in 2 seconds using QR code or 6-char room code.' },
-                    { n: '3', t: 'Test & Train Eyes', d: 'Swipe eyes-free, use Examiner Mode, voice input, or Solo keyboard.' },
-                  ].map((step) => (
-                    <div key={step.n} className="flex items-start gap-3">
-                      <span className="w-7 h-7 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs flex items-center justify-center shrink-0">
-                        {step.n}
-                      </span>
-                      <div>
-                        <div className="font-bold text-slate-900 dark:text-white">{step.t}</div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">{step.d}</div>
-                      </div>
+            {/* Right Spec Sheet Column */}
+            <div className="lg:col-span-4 flex flex-col justify-between bg-white dark:bg-neutral-950 font-mono text-xs">
+              <div className="p-6 border-b border-black dark:border-white flex items-center justify-between">
+                <span className="text-[10px] uppercase tracking-[0.25em] text-neutral-500">PROTOCOL</span>
+                <span className="bg-black text-white dark:bg-white dark:text-black px-2 py-0.5 text-[10px] font-bold">
+                  E2EE // WSS
+                </span>
+              </div>
+              <div className="divide-y divide-neutral-300 dark:divide-neutral-800 flex-1">
+                {[
+                  { n: '01', t: 'CALIBRATE SCREEN', d: 'ISO credit card, 10 cm ruler, diagonal entry, or auto-detect.' },
+                  { n: '02', t: 'PAIR VIA QR / CODE', d: '128-bit QR secret or PBKDF2 6-char code. Any Wi-Fi / 5G.' },
+                  { n: '03', t: 'TEST OR TRAIN', d: 'Eyes-free swipe remote, Examiner key, voice, or Solo keyboard.' },
+                ].map((step) => (
+                  <div key={step.n} className="p-5 flex items-start gap-4">
+                    <span className="text-2xl font-black leading-none text-neutral-300 dark:text-neutral-700">{step.n}</span>
+                    <div>
+                      <div className="font-bold uppercase tracking-wider text-[11px]">{step.t}</div>
+                      <div className="text-[11px] text-neutral-500 mt-1 leading-snug">{step.d}</div>
                     </div>
-                  ))}
-                </div>
+                  </div>
+                ))}
+              </div>
+              <div className="px-6 py-3 border-t border-black dark:border-white flex items-center justify-between text-[10px] text-neutral-500 uppercase tracking-widest">
+                <span>+ SNELLEN</span>
+                <span>20/6</span>
+                <span>0.10% CS +</span>
               </div>
             </div>
           </section>
 
-          {/* Vision Tests Grid */}
+          {/* Vision Tests Specimen Ledger (01–07) */}
           <section className="space-y-4">
-            <div className="flex items-end justify-between">
-              <div>
-                <h2 className="text-xl font-extrabold tracking-tight">Vision Testing Modes (7)</h2>
-                <p className="text-xs text-slate-500">Click any card to launch straight onto the Display (with wireless pairing ready).</p>
-              </div>
+            <div className="flex items-end justify-between border-b-2 border-black dark:border-white pb-2">
+              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">01–07 // Vision Testing</h2>
+              <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">Diagnostic Suite</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-              {MODES_CATALOG.filter((m) => m.category === 'test').map((m) => {
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-black dark:border-white">
+              {MODES_CATALOG.filter((m) => m.category === 'test').map((m, idx) => {
                 const Icon = ICON_MAP[m.iconName] || Eye;
                 return (
                   <button
@@ -1676,34 +1703,39 @@ export default function App() {
                       startDisplayHost();
                       startMode(m.id);
                     }}
-                    className="group text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 p-4 shadow-xs hover:shadow-md transition flex flex-col gap-2.5"
+                    className="group text-left p-5 border-r border-b border-black dark:border-white bg-white dark:bg-neutral-950 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition flex flex-col justify-between gap-5 min-h-[175px]"
                   >
-                    <div className="flex items-center justify-between w-full">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 flex items-center justify-center group-hover:scale-105 transition">
-                        <Icon className="w-4.5 h-4.5" />
-                      </div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                        {m.badge}
+                    <div className="flex items-start justify-between w-full">
+                      <span className="text-4xl font-mono font-black leading-none tracking-tighter opacity-25 group-hover:opacity-100">
+                        {String(idx + 1).padStart(2, '0')}
                       </span>
+                      <Icon className="w-4 h-4 opacity-70 group-hover:opacity-100" />
                     </div>
-                    <div>
-                      <div className="font-bold text-sm text-slate-900 dark:text-white">{m.shortTitle}</div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{m.description}</p>
+                    <div className="space-y-1.5">
+                      <div className="text-[9px] font-mono uppercase tracking-[0.2em] opacity-60">{m.badge}</div>
+                      <div className="font-black text-base uppercase tracking-tight leading-tight">{m.shortTitle}</div>
+                      <p className="text-[11px] font-mono opacity-65 line-clamp-2">{m.description}</p>
                     </div>
                   </button>
                 );
               })}
+              {/* Empty structural filler plate for crisp 4-col rectangle */}
+              <div className="hidden lg:flex flex-col items-center justify-center p-5 border-r border-b border-black dark:border-white optical-grid-bg text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500 text-center gap-2">
+                <Activity className="w-5 h-5 opacity-40" />
+                <span>Calibration Plate</span>
+                <span>ISO 8596 // 5′ ARC</span>
+              </div>
             </div>
           </section>
 
-          {/* Eye Training Grid */}
+          {/* Eye Training Specimen Ledger (08–14) */}
           <section className="space-y-4">
-            <div>
-              <h2 className="text-xl font-extrabold tracking-tight">Eye Training Modes (7)</h2>
-              <p className="text-xs text-slate-500">Interactive drills for tracking, lens flexibility, peripheral awareness &amp; strain relief.</p>
+            <div className="flex items-end justify-between border-b-2 border-black dark:border-white pb-2">
+              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">08–14 // Eye Training</h2>
+              <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">Perceptual Drills</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-              {MODES_CATALOG.filter((m) => m.category === 'train').map((m) => {
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-black dark:border-white">
+              {MODES_CATALOG.filter((m) => m.category === 'train').map((m, idx) => {
                 const Icon = ICON_MAP[m.iconName] || Crosshair;
                 return (
                   <button
@@ -1712,26 +1744,37 @@ export default function App() {
                       startDisplayHost();
                       startMode(m.id);
                     }}
-                    className="group text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500 p-4 shadow-xs hover:shadow-md transition flex flex-col gap-2.5"
+                    className="group text-left p-5 border-r border-b border-black dark:border-white bg-white dark:bg-neutral-950 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition flex flex-col justify-between gap-5 min-h-[175px]"
                   >
-                    <div className="flex items-center justify-between w-full">
-                      <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-400 flex items-center justify-center group-hover:scale-105 transition">
-                        <Icon className="w-4.5 h-4.5" />
-                      </div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300">
-                        {m.badge}
+                    <div className="flex items-start justify-between w-full">
+                      <span className="text-4xl font-mono font-black leading-none tracking-tighter opacity-25 group-hover:opacity-100">
+                        {String(idx + 8).padStart(2, '0')}
                       </span>
+                      <Icon className="w-4 h-4 opacity-70 group-hover:opacity-100" />
                     </div>
-                    <div>
-                      <div className="font-bold text-sm text-slate-900 dark:text-white">{m.shortTitle}</div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{m.description}</p>
+                    <div className="space-y-1.5">
+                      <div className="text-[9px] font-mono uppercase tracking-[0.2em] opacity-60">{m.badge}</div>
+                      <div className="font-black text-base uppercase tracking-tight leading-tight">{m.shortTitle}</div>
+                      <p className="text-[11px] font-mono opacity-65 line-clamp-2">{m.description}</p>
                     </div>
                   </button>
                 );
               })}
+              <div className="hidden lg:flex flex-col items-center justify-center p-5 border-r border-b border-black dark:border-white optical-grid-bg text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500 text-center gap-2">
+                <Zap className="w-5 h-5 opacity-40" />
+                <span>High-Ceiling Mode</span>
+                <span>20MS // 24 CPD</span>
+              </div>
             </div>
           </section>
         </main>
+
+        <footer className="max-w-7xl mx-auto px-4 sm:px-6 pb-8">
+          <div className="border-t border-black dark:border-white pt-4 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-500">
+            <span>OPTIPAIR // OPEN INSTRUMENT</span>
+            <span>ZERO ANALYTICS · LOCALSTORAGE ONLY</span>
+          </div>
+        </footer>
 
         {showCalibration && (
           <CalibrationModal
@@ -1781,37 +1824,37 @@ export default function App() {
     );
   }
 
-  // ==================== DISPLAY MODE ====================
+  // ==================== DISPLAY MODE (SWISS OPTICAL INSTRUMENT) ====================
   const activeMeta = getModeMeta(activeMode);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      {/* Compact Display Top Bar */}
-      <header className="no-print sticky top-0 z-30 h-14 px-3 sm:px-5 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 backdrop-blur flex items-center justify-between gap-2">
+    <div className="min-h-screen flex flex-col bg-neutral-100 dark:bg-black text-black dark:text-white">
+      {/* Instrument Header */}
+      <header className="no-print sticky top-0 z-30 h-13 px-3 sm:px-5 bg-white dark:bg-neutral-950 border-b border-black dark:border-white flex items-center justify-between gap-2 font-mono">
         <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={() => (activeMode ? startMode(null) : goHome())}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-black dark:border-white text-[10px] font-bold uppercase tracking-wider hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{activeMode ? 'Lobby' : 'Home'}</span>
           </button>
           <div className="min-w-0">
-            <div className="text-xs sm:text-sm font-bold truncate">
-              {activeMeta?.title ?? 'OptiPair Display Lobby'}
+            <div className="text-[11px] sm:text-xs font-black uppercase tracking-wider truncate">
+              {activeMeta?.title ?? 'DISPLAY // LOBBY'}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Eye Selector (accessible on mobile too) */}
-          <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[10px] sm:text-[11px] font-bold">
+        <div className="flex items-center gap-1 sm:gap-1.5">
+          {/* Eye Selector */}
+          <div className="inline-flex border border-black dark:border-white divide-x divide-black dark:divide-white text-[10px] font-bold">
             {(['OD', 'OS', 'OU'] as EyeSide[]).map((eye) => (
               <button
                 key={eye}
                 onClick={() => setSettings((s) => ({ ...s, activeEye: eye }))}
-                className={`px-1.5 sm:px-2 py-1 rounded-lg ${
-                  settings.activeEye === eye ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-500'
+                className={`px-1.5 sm:px-2 py-1 ${
+                  settings.activeEye === eye ? 'bg-black text-white dark:bg-white dark:text-black' : 'text-neutral-500'
                 }`}
               >
                 {eye}
@@ -1822,44 +1865,44 @@ export default function App() {
           {/* Wireless Pair Pill */}
           <button
             onClick={() => setShowQrModal(true)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[10px] font-bold uppercase border transition ${
               connStatus === 'connected'
-                ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white'
                 : connStatus === 'error'
-                  ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-200'
-                  : 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300'
+                  ? 'border-dashed border-black dark:border-white font-black'
+                  : 'border-black dark:border-white hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black'
             }`}
           >
             <Wifi className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">
               {connStatus === 'connected'
-                ? `Paired${latencyMs ? ` · ${latencyMs}ms` : ''}`
+                ? `LINKED${latencyMs ? ` ${latencyMs}MS` : ''}`
                 : connStatus === 'error'
-                  ? 'Pair Error'
-                  : `Pair: ${roomCode}`}
+                  ? 'ERR'
+                  : roomCode}
             </span>
           </button>
 
           <button
             onClick={() => setShowCalibration(true)}
-            className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-1.5 border border-neutral-400 dark:border-neutral-700 hover:border-black dark:hover:border-white"
             title={`Calibration: ${formatDistance(calibration.distanceMeters)}`}
           >
-            <Ruler className="w-4 h-4 text-emerald-600" />
+            <Ruler className="w-4 h-4" />
           </button>
           <button
             onClick={() => setSettings((s) => ({ ...s, soundEnabled: !s.soundEnabled }))}
-            className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
-            title={settings.soundEnabled ? 'Sound ON (click to mute)' : 'Sound OFF (click to enable)'}
+            className="p-1.5 border border-neutral-400 dark:border-neutral-700 hover:border-black dark:hover:border-white"
+            title={settings.soundEnabled ? 'Sound ON' : 'Sound OFF'}
           >
-            {settings.soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
+            {settings.soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 opacity-40" />}
           </button>
           <button
             onClick={() => setSettings((s) => ({ ...s, ttsEnabled: !s.ttsEnabled }))}
-            className={`hidden md:inline-flex items-center px-2 py-1.5 rounded-xl border text-[10px] font-bold ${
+            className={`hidden md:inline-flex items-center px-2 py-1.5 border text-[10px] font-bold ${
               settings.ttsEnabled
-                ? 'border-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
-                : 'border-slate-200 dark:border-slate-700 text-slate-500'
+                ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white'
+                : 'border-neutral-400 dark:border-neutral-700 text-neutral-500'
             }`}
             title="Toggle spoken voice prompts (TTS)"
           >
@@ -1867,15 +1910,15 @@ export default function App() {
           </button>
           <button
             onClick={() => setShowAnalytics(true)}
-            className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-1.5 border border-neutral-400 dark:border-neutral-700 hover:border-black dark:hover:border-white"
             title="Progress & Profiles"
           >
-            <BarChart3 className="w-4 h-4 text-indigo-600" />
+            <BarChart3 className="w-4 h-4" />
           </button>
           {activeMode && (
             <button
               onClick={() => setShowControls((v) => !v)}
-              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className={`p-1.5 border ${showControls ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white' : 'border-neutral-400 dark:border-neutral-700'}`}
               title="Toggle side controls"
             >
               <SlidersHorizontal className="w-4 h-4" />
@@ -1883,7 +1926,7 @@ export default function App() {
           )}
           <button
             onClick={() => toggleFullscreen()}
-            className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-1.5 border border-neutral-400 dark:border-neutral-700 hover:border-black dark:hover:border-white"
             title="Toggle fullscreen"
           >
             {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
@@ -1893,98 +1936,107 @@ export default function App() {
 
       {/* Main Content */}
       {!activeMode ? (
-        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Pairing Card */}
-          <div className="lg:col-span-4 space-y-4">
-            <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col items-center text-center gap-3">
-              <div className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
-                Wireless Remote Pairing
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Pairing Ticket */}
+          <div className="lg:col-span-4">
+            <div className="bg-white dark:bg-neutral-950 border border-black dark:border-white corner-ticks p-6 flex flex-col items-center text-center gap-4">
+              <div className="w-full flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.25em] border-b border-black dark:border-white pb-2">
+                <span>PAIRING TICKET</span>
+                <span>{relayEncrypted ? 'AES-256' : 'HTTP'}</span>
               </div>
               {remoteUrl && <QrCodeBox value={remoteUrl} size={184} />}
               <div className="space-y-1">
-                <div className="text-[11px] text-slate-500">Or open this site on phone &amp; enter code:</div>
+                <div className="text-[10px] font-mono uppercase tracking-widest text-neutral-500">Room Code</div>
                 <div className="flex items-center justify-center gap-2">
-                  <span className="font-mono text-2xl font-extrabold tracking-[0.22em] text-slate-900 dark:text-white">
-                    {roomCode}
-                  </span>
+                  <span className="font-mono text-3xl font-black tracking-[0.25em]">{roomCode}</span>
                   <button
                     onClick={() => {
                       navigator.clipboard?.writeText(roomCode).catch(() => undefined);
                       setCopiedCode(true);
                       setTimeout(() => setCopiedCode(false), 1500);
                     }}
-                    className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+                    className="p-1.5 border border-neutral-400 dark:border-neutral-700 hover:border-black dark:hover:border-white"
                     title="Copy code"
                   >
-                    <Copy className="w-4 h-4" />
+                    <Copy className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                {copiedCode && <div className="text-[10px] font-bold text-emerald-600">Copied!</div>}
+                {copiedCode && <div className="text-[10px] font-mono font-bold uppercase">Copied</div>}
               </div>
               <div
-                className={`w-full rounded-xl px-3 py-2 text-xs font-semibold border ${
+                className={`w-full px-3 py-2 text-[11px] font-mono font-bold border ${
                   connStatus === 'connected'
-                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                    ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white'
                     : connStatus === 'error'
-                      ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200'
-                      : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                      ? 'border-dashed border-black dark:border-white'
+                      : 'border-neutral-400 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400'
                 }`}
               >
-                {connDetail || 'Waiting for remote phone…'}
+                {connDetail || 'WAITING FOR REMOTE…'}
               </div>
               {connStatus === 'error' && (
                 <button
                   onClick={startDisplayHost}
-                  className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition"
+                  className="w-full py-2.5 bg-black text-white dark:bg-white dark:text-black text-[11px] font-mono font-bold uppercase tracking-widest"
                 >
-                  Retry with New Room Code
+                  New Room Code
                 </button>
               )}
-              <p className="text-[11px] text-slate-400">
-                No second phone handy? Click any mode on the right to run in <strong>Solo keyboard mode</strong>.
+              <p className="text-[10px] font-mono uppercase tracking-wider text-neutral-500">
+                Or pick any specimen to run solo →
               </p>
             </div>
           </div>
 
-          {/* Mode Selector */}
-          <div className="lg:col-span-8 space-y-5">
+          {/* Numbered Mode Matrix */}
+          <div className="lg:col-span-8 space-y-6">
             <div>
-              <h2 className="text-sm font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-2.5">
-                Vision Testing (7)
-              </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {MODES_CATALOG.filter((m) => m.category === 'test').map((m) => {
+              <div className="text-[11px] font-mono font-bold uppercase tracking-[0.25em] border-b border-black dark:border-white pb-1.5 mb-0">
+                01–07 // Vision Testing
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 border-l border-black dark:border-white bg-white dark:bg-neutral-950">
+                {MODES_CATALOG.filter((m) => m.category === 'test').map((m, idx) => {
                   const Icon = ICON_MAP[m.iconName] || Eye;
                   return (
                     <button
                       key={m.id}
                       onClick={() => startMode(m.id)}
-                      className="text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 p-3.5 transition"
+                      className="group text-left p-4 border-r border-b border-black dark:border-white hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition flex flex-col justify-between gap-4 min-h-[112px]"
                     >
-                      <Icon className="w-4 h-4 text-emerald-600 mb-2" />
-                      <div className="text-xs font-bold">{m.shortTitle}</div>
-                      <div className="text-[10px] text-slate-500 mt-0.5">{m.badge}</div>
+                      <div className="flex items-start justify-between">
+                        <span className="text-xl font-mono font-black opacity-30 group-hover:opacity-100">{String(idx + 1).padStart(2, '0')}</span>
+                        <Icon className="w-4 h-4 opacity-70" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-black uppercase tracking-tight">{m.shortTitle}</div>
+                        <div className="text-[9px] font-mono uppercase tracking-wider opacity-60 mt-0.5">{m.badge}</div>
+                      </div>
                     </button>
                   );
                 })}
               </div>
             </div>
             <div>
-              <h2 className="text-sm font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-400 mb-2.5">
-                Eye Training (7)
-              </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {MODES_CATALOG.filter((m) => m.category === 'train').map((m) => {
+              <div className="text-[11px] font-mono font-bold uppercase tracking-[0.25em] border-b border-black dark:border-white pb-1.5 mb-0">
+                08–14 // Eye Training
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 border-l border-black dark:border-white bg-white dark:bg-neutral-950">
+                {MODES_CATALOG.filter((m) => m.category === 'train').map((m, idx) => {
                   const Icon = ICON_MAP[m.iconName] || Crosshair;
                   return (
                     <button
                       key={m.id}
                       onClick={() => startMode(m.id)}
-                      className="text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500 p-3.5 transition"
+                      className="group text-left p-4 border-r border-b border-black dark:border-white hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition flex flex-col justify-between gap-4 min-h-[112px]"
                     >
-                      <Icon className="w-4 h-4 text-indigo-600 mb-2" />
-                      <div className="text-xs font-bold">{m.shortTitle}</div>
-                      <div className="text-[10px] text-slate-500 mt-0.5">{m.badge}</div>
+                      <div className="flex items-start justify-between">
+                        <span className="text-xl font-mono font-black opacity-30 group-hover:opacity-100">{String(idx + 8).padStart(2, '0')}</span>
+                        <Icon className="w-4 h-4 opacity-70" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-black uppercase tracking-tight">{m.shortTitle}</div>
+                        <div className="text-[9px] font-mono uppercase tracking-wider opacity-60 mt-0.5">{m.badge}</div>
+                      </div>
                     </button>
                   );
                 })}
@@ -1993,9 +2045,9 @@ export default function App() {
           </div>
         </main>
       ) : (
-        <main className="flex-1 flex flex-col lg:flex-row gap-3 p-3 min-h-[calc(100vh-56px)]">
+        <main className="flex-1 flex flex-col lg:flex-row gap-3 p-3 min-h-[calc(100vh-52px)]">
           {/* Primary Test / Training Canvas */}
-          <div className="flex-1 rounded-3xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-sm min-h-[60vh] relative bg-white">
+          <div className="flex-1 overflow-hidden border border-black dark:border-white corner-ticks min-h-[60vh] relative bg-white">
             {activeMode === 'acuity' && (
               <AcuityDisplayView config={acuity} calibration={calibration} currentItems={acuityItems} />
             )}
@@ -2091,13 +2143,16 @@ export default function App() {
               />
             )}
 
-            {/* Floating feedback chip (auto-expires via useEffect) */}
+            {/* Floating feedback chip (pure B&W brutalist stamp) */}
             {feedback && (
               <div
-                className={`absolute top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full text-xs font-bold shadow-md ${
-                  feedback.correct ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
+                className={`absolute top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 text-[11px] font-mono font-bold uppercase tracking-wider border ${
+                  feedback.correct
+                    ? 'bg-black text-white border-black'
+                    : 'bg-white text-black border-2 border-dashed border-black'
                 }`}
               >
+                {feedback.correct ? '✓ ' : '✕ '}
                 {feedback.text}
               </div>
             )}
@@ -2133,7 +2188,7 @@ export default function App() {
 
       {/* Toast */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-semibold shadow-xl border border-slate-700">
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 bg-black text-white dark:bg-white dark:text-black text-[11px] font-mono font-bold uppercase tracking-wider border border-black dark:border-white">
           {toast}
         </div>
       )}
@@ -2141,7 +2196,7 @@ export default function App() {
       {/* QR Pairing Popup Modal */}
       {showQrModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Wireless phone remote pairing"
@@ -2149,26 +2204,27 @@ export default function App() {
             if (e.target === e.currentTarget) setShowQrModal(false);
           }}
         >
-          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 text-center space-y-4 shadow-2xl">
-            <h3 className="font-bold text-lg">Wireless Phone Remote</h3>
-            {remoteUrl && <QrCodeBox value={remoteUrl} size={210} className="mx-auto" />}
-            <div className="font-mono text-2xl font-extrabold tracking-[0.25em]">{roomCode}</div>
-            <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-              {relayEncrypted ? 'QR uses 128-bit AES-256-GCM key · Manual uses PBKDF2' : 'Warning: HTTP context is unencrypted'}
+          <div className="w-full max-w-sm bg-white dark:bg-neutral-950 border border-black dark:border-white corner-ticks p-6 text-center space-y-4">
+            <div className="text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">PAIR // REMOTE</div>
+            <h3 className="font-black text-lg uppercase tracking-tight">Wireless Phone Remote</h3>
+            {remoteUrl && <QrCodeBox value={remoteUrl} size={200} className="mx-auto" />}
+            <div className="font-mono text-3xl font-black tracking-[0.25em]">{roomCode}</div>
+            <div className="text-[10px] font-mono font-bold uppercase tracking-wider border-y border-neutral-300 dark:border-neutral-800 py-2">
+              {relayEncrypted ? 'QR: 128-BIT AES-GCM // CODE: PBKDF2' : 'WARNING: HTTP UNENCRYPTED'}
             </div>
-            <p className="text-xs text-slate-500">{connDetail || 'Scan with your phone camera to connect instantly.'}</p>
+            <p className="text-[11px] font-mono text-neutral-500">{connDetail || 'Scan with phone camera.'}</p>
             <div className="flex gap-2">
               {connStatus === 'error' && (
                 <button
                   onClick={startDisplayHost}
-                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm"
+                  className="flex-1 py-2.5 border border-black dark:border-white font-mono font-bold text-xs uppercase"
                 >
                   New Code
                 </button>
               )}
               <button
                 onClick={() => setShowQrModal(false)}
-                className="flex-1 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-sm"
+                className="flex-1 py-2.5 bg-black dark:bg-white text-white dark:text-black font-mono font-bold text-xs uppercase tracking-widest"
               >
                 Done
               </button>

@@ -79,17 +79,17 @@ export const SaccadesDisplayView: React.FC<{
         <div className="absolute top-1/2 left-0 right-0 h-px bg-slate-400" />
       </div>
 
-      {/* Moving / flashing target */}
+      {/* Moving / flashing monochrome optical target */}
       <div
         className="absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-100 ease-out"
         style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
       >
         {config.subMode === 'pursuit' ? (
-          <div className="w-12 h-12 rounded-full bg-emerald-500/25 border-2 border-emerald-400 flex items-center justify-center shadow-[0_0_24px_rgba(52,211,153,0.55)]">
-            <div className="w-4 h-4 rounded-full bg-white" />
+          <div className="w-12 h-12 rounded-full border-2 border-white flex items-center justify-center bg-black">
+            <div className="w-3.5 h-3.5 rounded-full bg-white" />
           </div>
         ) : (
-          <div className="w-16 h-16 rounded-2xl bg-emerald-500 text-slate-950 shadow-[0_0_28px_rgba(16,185,129,0.65)] flex items-center justify-center">
+          <div className="w-16 h-16 bg-white text-black border border-white flex items-center justify-center">
             {config.showDirectionCheck ? (
               <svg
                 width="34"
@@ -106,16 +106,16 @@ export const SaccadesDisplayView: React.FC<{
                 <path d="m12 5 7 7-7 7" />
               </svg>
             ) : (
-              <div className="w-4 h-4 rounded-full bg-slate-950" />
+              <div className="w-4 h-4 bg-black" />
             )}
           </div>
         )}
       </div>
 
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-slate-900/90 border border-slate-700 text-xs text-slate-300">
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-1.5 bg-black border border-neutral-700 text-[11px] font-mono uppercase tracking-wider text-neutral-300">
         {config.subMode === 'pursuit'
-          ? `Smooth Pursuit · ${config.pattern} · Speed ${config.speedLevel}/10`
-          : 'Saccade Check · Follow the jump & press/swipe the arrow direction on your remote'}
+          ? `PURSUIT // ${config.pattern} · SPD ${config.speedLevel}/15`
+          : 'SACCADE // TRACK & MATCH ARROW'}
       </div>
     </div>
   );
@@ -136,27 +136,27 @@ export const AccommodativeDisplayView: React.FC<{
         phase === 'display' ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-400'
       }`}
     >
-      <div className="text-xs font-bold uppercase tracking-widest mb-6">
+      <div className="text-[11px] font-mono font-bold uppercase tracking-[0.2em] mb-6">
         {phase === 'display' ? (
-          <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">
-            LOOK HERE (FAR DISPLAY) · Rep {rep}/{config.totalReps}
+          <span className="px-3 py-1 bg-black text-white">
+            LOOK HERE (FAR) · [{rep}/{config.totalReps}]
           </span>
         ) : (
-          <span className="px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
-            LOOK AT YOUR REMOTE PHONE (NEAR) · Rep {rep}/{config.totalReps}
+          <span className="px-3 py-1 border border-white text-white">
+            LOOK AT REMOTE (NEAR) · [{rep}/{config.totalReps}]
           </span>
         )}
       </div>
 
       {phase === 'display' ? (
-        <LetterOptotype char={currentChar} sizePx={heightPx} color="#0f172a" />
+        <LetterOptotype char={currentChar} sizePx={heightPx} color="#000000" />
       ) : (
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="w-20 h-20 rounded-full border-4 border-dashed border-indigo-400/50 animate-pulse flex items-center justify-center">
-            <span className="text-3xl font-bold text-indigo-300">↓</span>
+          <div className="w-20 h-20 border-2 border-dashed border-white animate-pulse flex items-center justify-center">
+            <span className="text-3xl font-bold text-white">↓</span>
           </div>
-          <p className="text-lg font-semibold text-slate-200">Read the letter on your phone</p>
-          <p className="text-xs text-slate-400">Hold steady until it snaps back here</p>
+          <p className="text-sm font-mono font-bold uppercase tracking-wider text-white">Read phone target</p>
+          <p className="text-[11px] font-mono text-neutral-400">Hold until prompt returns</p>
         </div>
       )}
     </div>
@@ -179,19 +179,19 @@ export const PeripheralDisplayView: React.FC<{
         />
       </div>
 
-      {/* Central fixation cross */}
+      {/* Central fixation cross (pure white reticle) */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
         <div className="relative w-8 h-8 flex items-center justify-center">
-          <div className="absolute w-8 h-1 bg-emerald-400 rounded-full" />
-          <div className="absolute h-8 w-1 bg-emerald-400 rounded-full" />
-          <div className="w-2 h-2 rounded-full bg-white" />
+          <div className="absolute w-8 h-px bg-white" />
+          <div className="absolute h-8 w-px bg-white" />
+          <div className="w-2 h-2 bg-white" />
         </div>
       </div>
 
-      {/* Peripheral stimulus */}
+      {/* Peripheral stimulus (high-contrast monochrome flash) */}
       {flashVisible && (
         <div
-          className="absolute -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center font-extrabold text-3xl shadow-[0_0_32px_rgba(251,191,36,0.7)]"
+          className="absolute -translate-x-1/2 -translate-y-1/2 w-16 h-16 bg-white text-black border-2 border-white flex items-center justify-center font-black text-3xl"
           style={{ left: `${flashPos.xPct}%`, top: `${flashPos.yPct}%` }}
         >
           {config.symbolType === 'direction' ? (
@@ -333,16 +333,16 @@ export const BreakCoachDisplayView: React.FC<{
 
   if (config.exercise === 'figure8') {
     return (
-      <div className="relative w-full h-full bg-teal-950 text-white overflow-hidden flex items-center justify-center">
+      <div className="relative w-full h-full bg-black text-white overflow-hidden flex items-center justify-center">
         <div
-          className="absolute -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-teal-400/30 border-2 border-teal-300 flex items-center justify-center shadow-[0_0_32px_rgba(45,212,191,0.5)]"
+          className="absolute -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full border-2 border-white flex items-center justify-center"
           style={{ left: `${figPos.x}%`, top: `${figPos.y}%` }}
         >
-          <div className="w-5 h-5 rounded-full bg-white" />
+          <div className="w-4 h-4 rounded-full bg-white" />
         </div>
-        <div className="absolute bottom-6 text-center px-6">
-          <div className="text-lg font-bold">Slow Figure-8 Eye Mobility</div>
-          <div className="text-xs text-teal-200/80">Keep your head still; trace gently with only your eyes.</div>
+        <div className="absolute bottom-6 text-center px-6 font-mono">
+          <div className="text-xs font-bold uppercase tracking-[0.25em]">Figure-8 Mobility</div>
+          <div className="text-[11px] text-neutral-400 mt-1">Head still — trace gently with eyes only.</div>
         </div>
       </div>
     );
@@ -351,42 +351,39 @@ export const BreakCoachDisplayView: React.FC<{
   return (
     <div
       className={`flex flex-col items-center justify-center w-full h-full px-6 py-10 transition-colors duration-500 ${
-        config.exercise === 'palming'
-          ? 'bg-slate-950 text-slate-200'
-          : isBreakPhase
-            ? 'bg-emerald-950 text-emerald-50'
-            : 'bg-white text-slate-900'
+        config.exercise === 'palming' || isBreakPhase
+          ? 'bg-black text-white'
+          : 'bg-white text-black'
       }`}
     >
       {config.exercise === 'blink' ? (
         <div className="flex flex-col items-center gap-6">
           <div
-            className={`w-48 h-48 rounded-full border-4 flex flex-col items-center justify-center transition-all duration-300 ${
+            className={`w-48 h-48 border-2 flex flex-col items-center justify-center transition-all duration-200 font-mono ${
               blinkPulse
-                ? 'scale-90 bg-emerald-500 border-emerald-300 text-white shadow-[0_0_48px_rgba(16,185,129,0.6)]'
-                : 'scale-100 bg-emerald-50 border-emerald-300 text-emerald-900'
+                ? 'scale-90 bg-black border-black text-white'
+                : 'scale-100 bg-white border-black text-black'
             }`}
           >
-            <span className="text-3xl font-extrabold">{blinkPulse ? 'BLINK' : 'OPEN'}</span>
-            <span className="text-xs mt-1 opacity-75">Every {config.blinkIntervalSec}s</span>
+            <span className="text-3xl font-black tracking-widest">{blinkPulse ? 'BLINK' : 'OPEN'}</span>
+            <span className="text-[10px] mt-1 uppercase tracking-widest opacity-60">{config.blinkIntervalSec}S CADENCE</span>
           </div>
-          <p className="text-sm opacity-75 max-w-sm text-center">
-            Gently close your eyelids completely for half a second, then relax them open to refresh the tear film.
+          <p className="text-xs font-mono opacity-70 max-w-sm text-center">
+            Close eyelids completely for half a second, then relax open.
           </p>
         </div>
       ) : (
         <div className="flex flex-col items-center gap-6">
           <div className="relative w-56 h-56 flex items-center justify-center">
             <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
-              <circle cx="60" cy="60" r="52" fill="none" stroke="currentColor" strokeOpacity="0.14" strokeWidth="8" />
+              <circle cx="60" cy="60" r="52" fill="none" stroke="currentColor" strokeOpacity="0.18" strokeWidth="6" />
               <circle
                 cx="60"
                 cy="60"
                 r="52"
                 fill="none"
-                stroke="#10b981"
-                strokeWidth="8"
-                strokeLinecap="round"
+                stroke="currentColor"
+                strokeWidth="6"
                 strokeDasharray={`${2 * Math.PI * 52}`}
                 strokeDashoffset={`${2 * Math.PI * 52 * (1 - pct / 100)}`}
               />
@@ -435,9 +432,9 @@ export const FlashMemoryDisplayView: React.FC<{
           {text}
         </div>
       ) : (
-        <div className="flex flex-col items-center gap-3 text-slate-400">
-          <div className="w-3 h-3 rounded-full bg-emerald-500" />
-          <span className="text-xs font-mono">Fixate center · Enter what flashed on your remote</span>
+        <div className="flex flex-col items-center gap-3 text-neutral-500">
+          <div className="w-2.5 h-2.5 bg-black" />
+          <span className="text-[11px] font-mono uppercase tracking-wider">Fixate center · Enter flashed text</span>
         </div>
       )}
       <div className="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-xs font-mono text-slate-600">
