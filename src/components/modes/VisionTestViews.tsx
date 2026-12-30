@@ -92,7 +92,7 @@ export const ContrastDisplayView: React.FC<{
   calibration: CalibrationData;
   currentText: string;
 }> = ({ config, calibration, currentText }) => {
-  const { fg, bg, contrastPct } = contrastColorPair(config.logCS, config.inverted);
+  const { fg, bg, contrastPct, atBitLimit, deltaSteps } = contrastColorPair(config.logCS, config.inverted);
   const preset = FONT_PRESETS.find((f) => f.id === config.fontPreset) ?? FONT_PRESETS[0];
   const basePx = optotypeHeightPx(0.7, Math.min(2, calibration.distanceMeters), calibration.pxPerMm);
   const sizePx = Math.max(44, Math.min(130, basePx));
@@ -114,15 +114,17 @@ export const ContrastDisplayView: React.FC<{
       </div>
 
       <div
-        className={`absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-wrap items-center gap-3 px-4 py-1.5 rounded-full text-xs font-mono border ${
+        className={`absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-3 px-4 py-1.5 rounded-full text-xs font-mono border ${
           config.inverted
-            ? 'bg-slate-800/80 border-slate-700 text-slate-300'
+            ? 'bg-neutral-900/90 border-neutral-700 text-neutral-300'
             : 'bg-slate-100/90 border-slate-200 text-slate-600'
         }`}
       >
         <span>logCS <strong>{config.logCS.toFixed(2)}</strong></span>
         <span>·</span>
-        <span>Weber Contrast <strong>{contrastPct.toFixed(2)}%</strong></span>
+        <span>Contrast <strong>{contrastPct.toFixed(2)}%</strong></span>
+        <span>·</span>
+        <span>{deltaSteps}/255 step{atBitLimit ? ' (8-bit floor)' : ''}</span>
         <span>·</span>
         <span>{config.mode === 'triplet' ? 'Triplet' : 'Single'}</span>
       </div>

@@ -215,25 +215,45 @@ export function wcagContrastRatio(fgHex: string, bgHex: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-export function contrastColorPair(logCS: number, inverted: boolean): { fg: string; bg: string; contrastPct: number } {
+function linearToSrgbByte(lin: number): number {
+  const c = clamp(lin, 0, 1);
+  const s = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+  return Math.round(clamp(s * 255, 0, 255));
+}
+
+function srgbByteToLinear(byte: number): number {
+  const s = clamp(byte / 255, 0, 1);
+  return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+}
+
+export function contrastColorPair(
+  logCS: number,
+  inverted: boolean
+): { fg: string; bg: string; contrastPct: number; atBitLimit: boolean; deltaSteps: number } {
   const c = logCSToContrastFraction(logCS);
   if (!inverted) {
-    // White bg (255), darker gray fg
+    // True neutral white bg (255,255,255), gamma-accurate darker neutral gray fg
     const bgVal = 255;
-    const fgVal = Math.round(clamp(bgVal * (1 - c), 0, 254));
+    const fgLin = srgbByteToLinear(bgVal) * (1 - c);
+    const fgVal = Math.min(254, linearToSrgbByte(fgLin));
+    const actualC = (srgbByteToLinear(bgVal) - srgbByteToLinear(fgVal)) / srgbByteToLinear(bgVal);
     return {
       fg: `rgb(${fgVal}, ${fgVal}, ${fgVal})`,
       bg: '#ffffff',
-      contrastPct: Number((c * 100).toFixed(2)),
+      contrastPct: Number((actualC * 100).toFixed(2)),
+      atBitLimit: bgVal - fgVal <= 1,
+      deltaSteps: bgVal - fgVal,
     };
   }
-  // Dark bg (15), lighter gray fg
-  const bgVal = 15;
-  const fgVal = Math.round(clamp(bgVal + (255 - bgVal) * c, 16, 255));
+  // True neutral dark gray bg (18,18,18 — NO blue tint!), strictly brighter neutral gray fg
+  const bgVal = 18;
+  const rawFg = Math.round(clamp(bgVal + (255 - bgVal) * c, bgVal + 1, 255));
   return {
-    fg: `rgb(${fgVal}, ${fgVal}, ${fgVal})`,
-    bg: '#0f172a',
+    fg: `rgb(${rawFg}, ${rawFg}, ${rawFg})`,
+    bg: 'rgb(18, 18, 18)',
     contrastPct: Number((c * 100).toFixed(2)),
+    atBitLimit: rawFg - bgVal <= 1,
+    deltaSteps: rawFg - bgVal,
   };
 }
 
