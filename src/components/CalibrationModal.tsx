@@ -20,8 +20,15 @@ interface Props {
 }
 
 export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose, onMeasureWithPhone }) => {
-  const [tab, setTab] = useState<'auto' | 'manual' | 'card'>(calibration.method || 'card');
+  const [tab, setTab] = useState<'auto' | 'manual' | 'card' | 'gamma'>(calibration.method || 'card');
   const [refType, setRefType] = useState<'card' | 'ruler'>('card');
+  const [gammaVal, setGammaVal] = useState<number>(calibration.gamma ?? 2.2);
+  const [checks, setChecks] = useState<Record<string, boolean>>({
+    nightShift: false,
+    brightness: false,
+    glare: false,
+    lenses: false,
+  });
   const minSliderPx = 140;
   const maxSliderPx = Math.max(680, Math.min(1000, typeof window !== 'undefined' ? window.innerWidth - 60 : 820));
   const [cardWidthPx, setCardWidthPx] = useState<number>(() =>
@@ -57,7 +64,17 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
 
   const handleApplyAuto = () => {
     const auto = estimateAutoCalibration();
-    onSave({ ...auto, distanceMeters: distanceM });
+    onSave({ ...auto, distanceMeters: distanceM, gamma: gammaVal });
+    onClose();
+  };
+
+  const handleApplyGamma = () => {
+    onSave({
+      ...calibration,
+      distanceMeters: distanceM,
+      gamma: Number(gammaVal.toFixed(2)),
+      updatedAt: Date.now(),
+    });
     onClose();
   };
 
@@ -70,6 +87,7 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
       method: 'manual',
       diagonalInches: Number(diagInches.toFixed(2)),
       distanceMeters: distanceM,
+      gamma: gammaVal,
       screenWidthPx: window.screen.width,
       screenHeightPx: window.screen.height,
       devicePixelRatio: window.devicePixelRatio || 1,
@@ -93,6 +111,7 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
       method: 'card',
       diagonalInches: Number(estDiag.toFixed(1)),
       distanceMeters: distanceM,
+      gamma: gammaVal,
       screenWidthPx: window.screen.width,
       screenHeightPx: window.screen.height,
       devicePixelRatio: window.devicePixelRatio || 1,
@@ -135,19 +154,20 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
 
         <div className="p-6 space-y-6">
           {/* Tier tabs */}
-          <div className="grid grid-cols-3 border border-black dark:border-white divide-x divide-black dark:divide-white">
+          <div className="grid grid-cols-4 border border-black dark:border-white divide-x divide-black dark:divide-white">
             {[
-              { id: 'card', label: '01 CARD/RULER', icon: CreditCard },
-              { id: 'manual', label: '02 MANUAL', icon: Monitor },
+              { id: 'card', label: '01 CARD', icon: CreditCard },
+              { id: 'manual', label: '02 SIZE', icon: Monitor },
               { id: 'auto', label: '03 AUTO', icon: Sparkles },
+              { id: 'gamma', label: '04 GAMMA', icon: Check },
             ].map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
               return (
                 <button
                   key={item.id}
-                  onClick={() => setTab(item.id as 'auto' | 'manual' | 'card')}
-                  className={`flex items-center justify-center gap-2 py-3 px-2 text-[11px] font-mono font-bold uppercase tracking-wider transition ${
+                  onClick={() => setTab(item.id as 'auto' | 'manual' | 'card' | 'gamma')}
+                  className={`flex items-center justify-center gap-1.5 py-3 px-2 text-[10px] font-mono font-bold uppercase tracking-wider transition ${
                     active
                       ? 'bg-black text-white dark:bg-white dark:text-black'
                       : 'hover:bg-neutral-100 dark:hover:bg-neutral-900'
@@ -342,6 +362,79 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
             </div>
           )}
 
+          {/* Tier 4: Interactive Gray-Blend Gamma Calibrator + Display Integrity Checklist */}
+          {tab === 'gamma' && (
+            <div className="space-y-4">
+              <div className="border border-black dark:border-white p-4 space-y-3">
+                <div className="flex items-center justify-between text-xs font-mono">
+                  <span className="font-bold uppercase tracking-wider">Display Gamma (Contrast / Gabor)</span>
+                  <span className="bg-black text-white dark:bg-white dark:text-black px-2 py-0.5 font-bold">
+                    γ = {gammaVal.toFixed(2)}
+                  </span>
+                </div>
+                <p className="text-[11px] font-mono text-neutral-600 dark:text-neutral-400">
+                  Step back ~1 m and squint. Slide γ until the solid center box blends seamlessly into the alternating black/white stripes (true 50% linear gray).
+                </p>
+                <div
+                  className="w-full h-36 flex items-center justify-center border border-black dark:border-white"
+                  style={{
+                    backgroundImage: 'repeating-linear-gradient(to bottom, #000000 0px, #000000 1px, #ffffff 1px, #ffffff 2px)',
+                  }}
+                >
+                  {(() => {
+                    const gByte = Math.round(Math.pow(0.5, 1 / gammaVal) * 255);
+                    return (
+                      <div
+                        className="w-28 h-20"
+                        style={{ backgroundColor: `rgb(${gByte}, ${gByte}, ${gByte})` }}
+                        aria-label="Gamma reference solid gray patch"
+                      />
+                    );
+                  })()}
+                </div>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="range"
+                    min={1.4}
+                    max={3.0}
+                    step={0.05}
+                    value={gammaVal}
+                    onChange={(e) => setGammaVal(Number(e.target.value))}
+                    className="opti-slider flex-1"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setGammaVal(2.2)}
+                    className="px-2.5 py-1 border border-neutral-400 text-[10px] font-mono uppercase hover:border-black dark:hover:border-white"
+                  >
+                    Reset 2.2
+                  </button>
+                </div>
+              </div>
+
+              <div className="border border-black dark:border-white p-4 space-y-2 text-xs font-mono">
+                <div className="text-[10px] font-bold uppercase tracking-widest text-neutral-500">
+                  Pre-Test Environment Checklist
+                </div>
+                {[
+                  { key: 'nightShift', label: 'Night Shift / True Tone / Blue-light filter is OFF' },
+                  { key: 'brightness', label: 'Screen brightness set steady (75–100%, auto-brightness OFF)' },
+                  { key: 'glare', label: 'No window/lamp glare reflecting off the display' },
+                  { key: 'lenses', label: 'Wearing usual glasses/contacts (if testing corrected vision)' },
+                ].map((item) => (
+                  <label key={item.key} className="flex items-center gap-2.5 cursor-pointer py-0.5">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(checks[item.key])}
+                      onChange={(e) => setChecks((c) => ({ ...c, [item.key]: e.target.checked }))}
+                    />
+                    <span className="text-[11px]">{item.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Viewing Distance */}
           <div className="border border-black dark:border-white p-4 space-y-3">
             <div className="flex items-center justify-between text-xs font-mono">
@@ -412,7 +505,15 @@ export const CalibrationModal: React.FC<Props> = ({ calibration, onSave, onClose
             Cancel
           </button>
           <button
-            onClick={tab === 'card' ? handleApplyCard : tab === 'manual' ? handleApplyManual : handleApplyAuto}
+            onClick={
+              tab === 'card'
+                ? handleApplyCard
+                : tab === 'manual'
+                  ? handleApplyManual
+                  : tab === 'gamma'
+                    ? handleApplyGamma
+                    : handleApplyAuto
+            }
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-black dark:bg-white text-white dark:text-black text-xs font-mono font-bold uppercase tracking-widest hover:opacity-80 transition"
           >
             <Check className="w-3.5 h-3.5" />

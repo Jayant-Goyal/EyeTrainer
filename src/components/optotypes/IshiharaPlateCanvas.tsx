@@ -4,6 +4,8 @@ import type { IshiharaPlate } from '../../lib/catalog';
 interface Props {
   plate: IshiharaPlate;
   sizePx?: number;
+  density?: 'standard' | 'high' | 'ultra';
+  seedOffset?: number;
 }
 
 // Deterministic seeded PRNG so plates look stable per plate ID
@@ -28,7 +30,12 @@ function varyColor(hex: string, rng: () => number): string {
   return `rgb(${r},${g},${b})`;
 }
 
-export const IshiharaPlateCanvas: React.FC<Props> = ({ plate, sizePx = 380 }) => {
+export const IshiharaPlateCanvas: React.FC<Props> = ({
+  plate,
+  sizePx = 380,
+  density = 'high',
+  seedOffset = 0,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -73,7 +80,7 @@ export const IshiharaPlateCanvas: React.FC<Props> = ({ plate, sizePx = 380 }) =>
       return maskData[(iy * dim + ix) * 4] > 120;
     };
 
-    const rng = mulberry32(plate.id * 9973 + 1337);
+    const rng = mulberry32((plate.id + seedOffset * 31) * 9973 + 1337);
     const cx = dim / 2;
     const cy = dim / 2;
     const maxRadius = dim * 0.485;
@@ -85,9 +92,49 @@ export const IshiharaPlateCanvas: React.FC<Props> = ({ plate, sizePx = 380 }) =>
       fg: boolean;
     }
 
-    // Spatial hash grid keeps dense 1,250+ dot packing fast (~15 ms) on phones
-    const maxR = dim * 0.0165;
-    const pad = dim * 0.0011;
+    // Spatial hash grid keeps dense dot packing fast (~15–30 ms) on phones
+    const preset =
+      density === 'standard'
+        ? {
+            maxR: dim * 0.0225,
+            pad: dim * 0.0022,
+            passes: [
+              { baseR: dim * 0.0195, attempts: 2400 },
+              { baseR: dim * 0.0160, attempts: 3200 },
+              { baseR: dim * 0.0130, attempts: 4200 },
+              { baseR: dim * 0.0102, attempts: 5200 },
+              { baseR: dim * 0.0082, attempts: 6000 },
+            ],
+          }
+        : density === 'ultra'
+          ? {
+              maxR: dim * 0.0138,
+              pad: dim * 0.0008,
+              passes: [
+                { baseR: dim * 0.0120, attempts: 7000 },
+                { baseR: dim * 0.0100, attempts: 9000 },
+                { baseR: dim * 0.0084, attempts: 11500 },
+                { baseR: dim * 0.0070, attempts: 14000 },
+                { baseR: dim * 0.0058, attempts: 17000 },
+                { baseR: dim * 0.0047, attempts: 20000 },
+                { baseR: dim * 0.0039, attempts: 24000 },
+              ],
+            }
+          : {
+              maxR: dim * 0.0165,
+              pad: dim * 0.0011,
+              passes: [
+                { baseR: dim * 0.0145, attempts: 5000 },
+                { baseR: dim * 0.0122, attempts: 6500 },
+                { baseR: dim * 0.0102, attempts: 8000 },
+                { baseR: dim * 0.0086, attempts: 10000 },
+                { baseR: dim * 0.0072, attempts: 12000 },
+                { baseR: dim * 0.0058, attempts: 15000 },
+                { baseR: dim * 0.0048, attempts: 18000 },
+              ],
+            };
+    const maxR = preset.maxR;
+    const pad = preset.pad;
     const cellSize = maxR * 2 + pad;
     const gridW = Math.ceil(dim / cellSize) + 1;
     const grid: number[][] = Array.from({ length: gridW * gridW }, () => []);
@@ -115,16 +162,7 @@ export const IshiharaPlateCanvas: React.FC<Props> = ({ plate, sizePx = 380 }) =>
       return false;
     };
 
-    // High-density uniform radii band (~1,280 dots, ~60% fill, no dot-size contour leak)
-    const passes = [
-      { baseR: dim * 0.0145, attempts: 5000 },
-      { baseR: dim * 0.0122, attempts: 6500 },
-      { baseR: dim * 0.0102, attempts: 8000 },
-      { baseR: dim * 0.0086, attempts: 10000 },
-      { baseR: dim * 0.0072, attempts: 12000 },
-      { baseR: dim * 0.0058, attempts: 15000 },
-      { baseR: dim * 0.0048, attempts: 18000 },
-    ];
+    const passes = preset.passes;
 
     const sampleOffsets = [
       [0, 0],
@@ -180,7 +218,7 @@ export const IshiharaPlateCanvas: React.FC<Props> = ({ plate, sizePx = 380 }) =>
       ctx.fillStyle = varyColor(baseHex, rng);
       ctx.fill();
     }
-  }, [plate, sizePx]);
+  }, [plate, sizePx, density, seedOffset]);
 
   return (
     <canvas

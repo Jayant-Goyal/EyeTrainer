@@ -3,6 +3,7 @@ import {
   Activity,
   Download,
   Plus,
+  Printer,
   Trash2,
   TrendingUp,
   Upload,
@@ -30,6 +31,7 @@ interface Props {
   onDeleteProfile: (id: string) => void;
   onSessionsImported: (profiles: UserProfile[], sessions: SessionRecord[]) => void;
   onClearAll: () => void;
+  onOpenReport?: () => void;
   onClose: () => void;
 }
 
@@ -166,9 +168,11 @@ export const AnalyticsModal: React.FC<Props> = ({
   onDeleteProfile,
   onSessionsImported,
   onClearAll,
+  onOpenReport,
   onClose,
 }) => {
   const [eyeFilter, setEyeFilter] = useState<'ALL' | EyeSide>('ALL');
+  const [variantFilter, setVariantFilter] = useState<string>('ALL');
   const [activeTab, setActiveTab] = useState<'analysis' | 'history'>('analysis');
   const [newName, setNewName] = useState('');
   const [importMsg, setImportMsg] = useState<string | null>(null);
@@ -198,35 +202,70 @@ export const AnalyticsModal: React.FC<Props> = ({
     [profileSessions]
   );
 
+  const availableVariants = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of profileSessions) {
+      if (typeof s.details?.variant === 'string') set.add(s.details.variant);
+    }
+    return [...set].sort();
+  }, [profileSessions]);
+
+  const filteredSessions = useMemo(
+    () =>
+      variantFilter === 'ALL'
+        ? profileSessions
+        : profileSessions.filter((s) => s.details?.variant === variantFilter),
+    [profileSessions, variantFilter]
+  );
+
   const acuityPoints = useMemo(
     () =>
-      profileSessions
+      filteredSessions
         .filter((s) => s.mode === 'acuity')
         .slice(0, 20)
         .reverse()
         .map((s) => ({ label: new Date(s.timestamp).toLocaleDateString(), value: s.primaryMetricValue, eye: s.eye })),
-    [profileSessions]
+    [filteredSessions]
   );
 
   const contrastPoints = useMemo(
     () =>
-      profileSessions
+      filteredSessions
         .filter((s) => s.mode === 'contrast')
         .slice(0, 20)
         .reverse()
         .map((s) => ({ label: new Date(s.timestamp).toLocaleDateString(), value: s.primaryMetricValue, eye: s.eye })),
-    [profileSessions]
+    [filteredSessions]
   );
 
   const gaborPoints = useMemo(
     () =>
-      profileSessions
-        .filter((s) => s.mode === 'gabor')
+      filteredSessions
+        .filter((s) => s.mode === 'gabor' && !s.details?.csfCurve)
         .slice(0, 20)
         .reverse()
         .map((s) => ({ label: new Date(s.timestamp).toLocaleDateString(), value: s.primaryMetricValue, eye: s.eye })),
-    [profileSessions]
+    [filteredSessions]
   );
+
+  const csfLatest = useMemo(() => {
+    const rec = profileSessions.find((s) => s.mode === 'gabor' && typeof s.details?.csfCurve === 'string');
+    if (!rec || typeof rec.details?.csfCurve !== 'string') return null;
+    try {
+      const pairs = rec.details.csfCurve
+        .split(',')
+        .map((chunk) => chunk.split(':').map(Number))
+        .filter(([f, pct]) => Number.isFinite(f) && f > 0 && Number.isFinite(pct) && pct > 0)
+        .map(([freq, pct]) => ({
+          label: `${freq}cpd`,
+          value: Number(Math.log10(100 / pct).toFixed(2)),
+          eye: rec.eye,
+        }));
+      return pairs.length >= 2 ? pairs : null;
+    } catch {
+      return null;
+    }
+  }, [profileSessions]);
 
   const handleCreateProfile = () => {
     const trimmed = newName.trim().slice(0, 60);
@@ -280,13 +319,24 @@ export const AnalyticsModal: React.FC<Props> = ({
               Profiles, Telemetry &amp; Export
             </h2>
           </div>
-          <button
-            onClick={onClose}
-            className="p-2 border border-transparent hover:border-black dark:hover:border-white transition"
-            aria-label="Close analytics"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {onOpenReport && (
+              <button
+                onClick={onOpenReport}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-black text-white dark:bg-white dark:text-black text-[10px] font-mono font-bold uppercase"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                A4 Report
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="p-2 border border-transparent hover:border-black dark:hover:border-white transition"
+              aria-label="Close analytics"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         <div className="p-6 space-y-6">
@@ -573,6 +623,27 @@ export const AnalyticsModal: React.FC<Props> = ({
 
           {activeTab === 'history' && (
             <>
+              {availableVariants.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                  <span className="text-neutral-500 uppercase tracking-wider mr-1">Variant:</span>
+                  <button
+                    onClick={() => setVariantFilter('ALL')}
+                    className={`px-2 py-0.5 border font-bold uppercase ${variantFilter === 'ALL' ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white' : 'border-neutral-400 dark:border-neutral-700'}`}
+                  >
+                    All
+                  </button>
+                  {availableVariants.map((v) => (
+                    <button
+                      key={v}
+                      onClick={() => setVariantFilter(v)}
+                      className={`px-2 py-0.5 border font-bold uppercase ${variantFilter === v ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white' : 'border-neutral-400 dark:border-neutral-700'}`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {/* Trend Charts */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <MiniLineChart title="Acuity" subtitle="LogMAR (0.0 = 20/20)" points={acuityPoints} lowerIsBetter />
@@ -580,10 +651,18 @@ export const AnalyticsModal: React.FC<Props> = ({
                 <MiniLineChart title="Gabor" subtitle="Threshold % contrast" points={gaborPoints} lowerIsBetter unit="%" />
               </div>
 
+              {csfLatest && (
+                <MiniLineChart
+                  title="CSF Curve (Latest 5-Freq Sweep)"
+                  subtitle="logCS across 1.5 → 3 → 6 → 12 → 18 cpd"
+                  points={csfLatest}
+                />
+              )}
+
               {/* History Ledger */}
               <div className="space-y-2">
                 <div className="text-[10px] font-mono font-bold uppercase tracking-[0.25em] text-neutral-500">Session Ledger</div>
-                {profileSessions.length === 0 ? (
+                {filteredSessions.length === 0 ? (
                   <div className="border border-dashed border-neutral-500 p-8 text-center text-xs font-mono uppercase tracking-widest text-neutral-500">
                     Empty Ledger
                   </div>
@@ -603,7 +682,7 @@ export const AnalyticsModal: React.FC<Props> = ({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-300 dark:divide-neutral-800">
-                        {profileSessions.slice(0, 40).map((s) => {
+                        {filteredSessions.slice(0, 40).map((s) => {
                           const ev = evaluateSession(s);
                           return (
                             <tr key={s.id} className="hover:bg-neutral-100 dark:hover:bg-neutral-900">

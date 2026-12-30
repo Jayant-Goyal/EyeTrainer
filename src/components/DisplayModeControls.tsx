@@ -19,6 +19,7 @@ import {
   PromptDescriptor,
   SaccadesConfig,
   ScriptId,
+  VernierConfig,
 } from '../types';
 import { FONT_PRESETS, JAEGER_LEVELS, LEGIBILITY_COLOR_PRESETS, SCRIPT_SAMPLES, SLOAN_LETTERS } from '../lib/catalog';
 import { formatPrecisionBadge, useDisplayPrecision } from '../lib/displayPrecision';
@@ -41,6 +42,7 @@ interface Props {
   crowding: CrowdingConfig;
   breakCoach: BreakCoachConfig;
   flashMemory: FlashMemoryConfig;
+  vernier: VernierConfig;
   onPatch: (section: string, patch: Record<string, unknown>) => void;
   onAnswer: (val: string) => void;
   onReset: () => void;
@@ -75,6 +77,7 @@ export const DisplayModeControls: React.FC<Props> = ({
   crowding,
   breakCoach,
   flashMemory,
+  vernier,
   onPatch,
   onAnswer,
   onReset,
@@ -95,6 +98,11 @@ export const DisplayModeControls: React.FC<Props> = ({
           {prompt.currentMetric && <div className="text-sm font-black mt-0.5">{prompt.currentMetric}</div>}
         </div>
         <div className="text-right text-[11px] shrink-0">
+          {prompt.staircase && (
+            <div className={`px-1.5 py-0.5 text-[9px] font-bold uppercase mb-0.5 border ${prompt.staircase.complete ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white' : 'border-black dark:border-white'}`}>
+              REV {prompt.staircase.reversals}/{prompt.staircase.targetReversals}
+            </div>
+          )}
           {prompt.trialIndex !== undefined && prompt.totalTrials !== undefined && (
             <div>[{prompt.trialIndex}/{prompt.totalTrials}]</div>
           )}
@@ -121,8 +129,20 @@ export const DisplayModeControls: React.FC<Props> = ({
               <option value="sloan">Sloan Letters</option>
               <option value="crowded-sloan">Crowded Sloan</option>
               <option value="numbers">Numbers (2–9)</option>
+              <option value="etdrs">ETDRS Wall Chart (70 letters)</option>
             </select>
           </div>
+          {acuity.optotypeSet === 'etdrs' ? (
+            <div className="space-y-2 border border-neutral-300 dark:border-neutral-800 p-2.5 text-[10px]">
+              <p className="text-neutral-500 leading-snug">
+                Tap every letter read correctly on the chart (or click a row label to toggle all 5). Each letter scores <strong>0.02 LogMAR</strong>.
+              </p>
+              <button onClick={onReset} className="w-full py-2 border border-black dark:border-white font-bold uppercase">
+                New Randomized Chart
+              </button>
+            </div>
+          ) : (
+            <>
           <div className="grid grid-cols-2 gap-1.5">
             {(['adaptive', 'manual'] as const).map((p) => (
               <button key={p} onClick={() => onPatch('acuity', { progression: p })} className={btnToggle(acuity.progression === p)}>
@@ -156,6 +176,8 @@ export const DisplayModeControls: React.FC<Props> = ({
             <span>Crowding Bars</span>
             <input type="checkbox" checked={acuity.showCrowdingBars} onChange={(e) => onPatch('acuity', { showCrowdingBars: e.target.checked })} />
           </label>
+            </>
+          )}
         </div>
       )}
 
@@ -283,12 +305,30 @@ export const DisplayModeControls: React.FC<Props> = ({
       )}
 
       {mode === 'color-vision' && (
-        <div className="grid grid-cols-3 gap-1.5">
-          {(['all', 'red-green', 'tritan'] as const).map((f) => (
-            <button key={f} onClick={() => onPatch('colorVision', { filterType: f, plateIndex: 0 })} className={btnToggle(colorVision.filterType === f)}>
-              {f}
-            </button>
-          ))}
+        <div className="space-y-2.5 text-xs">
+          <div className="grid grid-cols-3 gap-1.5">
+            {(['all', 'red-green', 'tritan'] as const).map((f) => (
+              <button key={f} onClick={() => onPatch('colorVision', { filterType: f, plateIndex: 0 })} className={btnToggle(colorVision.filterType === f)}>
+                {f}
+              </button>
+            ))}
+          </div>
+          <div>
+            <div className="text-[10px] uppercase tracking-widest text-neutral-500 mb-1">Dot Density</div>
+            <div className="grid grid-cols-3 gap-1">
+              {(['standard', 'high', 'ultra'] as const).map((d) => (
+                <button key={d} onClick={() => onPatch('colorVision', { density: d })} className={btnToggle(colorVision.density === d)}>
+                  {d}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button
+            onClick={() => onPatch('colorVision', { seedOffset: colorVision.seedOffset + 1 })}
+            className="w-full py-2 border border-black dark:border-white text-[10px] font-bold uppercase hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black"
+          >
+            Shuffle Dot Pattern (Seed #{colorVision.seedOffset + 1})
+          </button>
         </div>
       )}
 
@@ -423,6 +463,15 @@ export const DisplayModeControls: React.FC<Props> = ({
 
       {mode === 'gabor' && (
         <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-2 gap-1.5">
+            <button onClick={() => onPatch('gabor', { subMode: 'single' })} className={btnToggle(gabor.subMode === 'single')}>Single</button>
+            <button onClick={() => onPatch('gabor', { subMode: 'csf' })} className={btnToggle(gabor.subMode === 'csf')}>CSF Curve (5)</button>
+          </div>
+          {gabor.subMode === 'csf' && (
+            <div className="text-[10px] border border-neutral-300 dark:border-neutral-800 p-2 text-neutral-500">
+              Sweeps <strong>1.5 → 3 → 6 → 12 → 18 cpd</strong> (4 reversals each) and plots your CSF curve in Log Analysis.
+            </div>
+          )}
           <div>
             <div className="flex justify-between text-[10px] mb-1">
               <span className="text-neutral-500">CONTRAST</span>
@@ -430,13 +479,15 @@ export const DisplayModeControls: React.FC<Props> = ({
             </div>
             <input type="range" min={0.1} max={100} step={0.1} value={gabor.contrastPct} onChange={(e) => onPatch('gabor', { contrastPct: Number(e.target.value) })} className="opti-slider w-full" />
           </div>
-          <div>
-            <div className="flex justify-between text-[10px] mb-1">
-              <span className="text-neutral-500">SPATIAL FREQ</span>
-              <span>{gabor.spatialFreqCpd.toFixed(1)} CPD</span>
+          {gabor.subMode === 'single' && (
+            <div>
+              <div className="flex justify-between text-[10px] mb-1">
+                <span className="text-neutral-500">SPATIAL FREQ</span>
+                <span>{gabor.spatialFreqCpd.toFixed(1)} CPD</span>
+              </div>
+              <input type="range" min={1} max={24} step={0.5} value={gabor.spatialFreqCpd} onChange={(e) => onPatch('gabor', { spatialFreqCpd: Number(e.target.value) })} className="opti-slider w-full" />
             </div>
-            <input type="range" min={1} max={24} step={0.5} value={gabor.spatialFreqCpd} onChange={(e) => onPatch('gabor', { spatialFreqCpd: Number(e.target.value) })} className="opti-slider w-full" />
-          </div>
+          )}
           <div>
             <div className="flex justify-between text-[10px] mb-1">
               <span className="text-neutral-500">PATCH SIZE</span>
@@ -561,6 +612,35 @@ export const DisplayModeControls: React.FC<Props> = ({
         </div>
       )}
 
+      {mode === 'vernier' && (
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-2 gap-1.5">
+            {(['adaptive', 'manual'] as const).map((p) => (
+              <button key={p} onClick={() => onPatch('vernier', { progression: p })} className={btnToggle(vernier.progression === p)}>{p}</button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(['vertical', 'horizontal'] as const).map((o) => (
+              <button key={o} onClick={() => onPatch('vernier', { barOrientation: o })} className={btnToggle(vernier.barOrientation === o)}>{o}</button>
+            ))}
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">OFFSET (ARCMIN)</span>
+              <span className="font-bold">{vernier.offsetArcmin.toFixed(2)}′</span>
+            </div>
+            <input type="range" min={0.05} max={15} step={0.05} value={vernier.offsetArcmin} onChange={(e) => onPatch('vernier', { offsetArcmin: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-1">
+              <span className="text-neutral-500">GAP (ARCMIN)</span>
+              <span>{vernier.gapArcmin.toFixed(1)}′</span>
+            </div>
+            <input type="range" min={0} max={10} step={0.5} value={vernier.gapArcmin} onChange={(e) => onPatch('vernier', { gapArcmin: Number(e.target.value) })} className="opti-slider w-full" />
+          </div>
+        </div>
+      )}
+
       {/* Solo / Quick Answer Section */}
       <div className="pt-3 border-t border-black dark:border-white space-y-2.5">
         <div className="text-[9px] uppercase tracking-[0.25em] text-neutral-500">
@@ -669,6 +749,22 @@ export const DisplayModeControls: React.FC<Props> = ({
               >
                 See Nothing / Blank
               </button>
+            )}
+          </div>
+        )}
+
+        {prompt.kind === 'vernier' && (
+          <div className="grid grid-cols-2 gap-1.5 text-xs font-bold">
+            {vernier.barOrientation === 'vertical' ? (
+              <>
+                <button onClick={() => onAnswer('left')} className="py-3 border border-black dark:border-white hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black">← LEFT</button>
+                <button onClick={() => onAnswer('right')} className="py-3 border border-black dark:border-white hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black">RIGHT →</button>
+              </>
+            ) : (
+              <>
+                <button onClick={() => onAnswer('up')} className="py-3 border border-black dark:border-white hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black">↑ UP</button>
+                <button onClick={() => onAnswer('down')} className="py-3 border border-black dark:border-white hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black">↓ DOWN</button>
+              </>
             )}
           </div>
         )}

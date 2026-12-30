@@ -499,6 +499,42 @@ export function evaluateSession(s: SessionRecord): SessionEvaluation {
       };
     }
 
+    case 'vernier': {
+      const arcmin = v;
+      let tier: RatingTier;
+      let badge: string;
+      let summary: string;
+      if (arcmin <= 0.5) {
+        tier = 'exceptional';
+        badge = 'EXCEPTIONAL';
+        summary = 'True neural hyperacuity — resolving sub-pixel offset beyond cone spacing.';
+      } else if (arcmin <= 1.5) {
+        tier = 'good';
+        badge = 'STRONG';
+        summary = 'Sharp Vernier alignment sensitivity at the tested distance.';
+      } else if (arcmin <= 4.0) {
+        tier = 'typical';
+        badge = 'FAIR';
+        summary = 'Solid baseline; repeat runs and crisp calibration refine lower offsets.';
+      } else if (arcmin <= 8.0) {
+        tier = 'below';
+        badge = 'BELOW REF';
+        summary = 'Larger offset needed than typical — check distance calibration and glare.';
+      } else {
+        tier = 'flagged';
+        badge = 'REVIEW';
+        summary = 'High alignment threshold; verify calibration or repeat in even lighting.';
+      }
+      return {
+        tier,
+        badge,
+        headline: `${arcmin.toFixed(2)}′ (${Math.round(arcmin * 60)}″) offset`,
+        summary,
+        referenceRange: 'Target ref: ≤ 1.5′ arcmin',
+        caveat: trials !== undefined && trials < 5 ? `Only ${trials} trial(s) logged.` : undefined,
+      };
+    }
+
     default:
       return {
         tier: 'info',
@@ -517,6 +553,7 @@ function lowerIsBetterForMode(mode: ModeId): boolean | null {
     case 'near-reading':
     case 'accommodative':
     case 'amsler':
+    case 'vernier':
       return true;
     case 'contrast':
     case 'color-vision':
@@ -544,6 +581,8 @@ function minDeltaForTrend(mode: ModeId): number {
       return 250;
     case 'amsler':
       return 1;
+    case 'vernier':
+      return 0.25;
     default:
       return 5;
   }
@@ -555,6 +594,7 @@ function formatDelta(mode: ModeId, diff: number): string {
   if (mode === 'gabor') return `${sign}${diff.toFixed(1)}%`;
   if (mode === 'accommodative') return `${sign}${(diff / 1000).toFixed(2)}s`;
   if (mode === 'amsler') return `${sign}${Math.round(diff)}`;
+  if (mode === 'vernier') return `${sign}${diff.toFixed(2)}′`;
   return `${sign}${Math.round(diff)}%`;
 }
 

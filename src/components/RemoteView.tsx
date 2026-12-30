@@ -110,9 +110,35 @@ export const RemoteView: React.FC<Props> = ({
   const [textInput, setTextInput] = useState('');
   const [listening, setListening] = useState(false);
   const [visibleFeedback, setVisibleFeedback] = useState<{ correct: boolean; text: string; ts: number } | null>(null);
+  const [lastSession, setLastSession] = useState<{ code: string; brokerIdx?: number; secret?: string } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem('optipair_last_remote');
+      if (raw) {
+        const p = JSON.parse(raw) as { code?: string; brokerIdx?: number; secret?: string };
+        if (typeof p.code === 'string' && p.code.length >= 4) return { code: p.code, brokerIdx: p.brokerIdx, secret: p.secret };
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  });
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const prevTargetActiveRef = useRef(false);
+
+  // Persist active room details in sessionStorage so accidental phone refreshes can 1-tap resume
+  useEffect(() => {
+    if (connectionStatus === 'connected' && codeInput.length >= 4) {
+      try {
+        sessionStorage.setItem(
+          'optipair_last_remote',
+          JSON.stringify({ code: codeInput, brokerIdx: initialBrokerIndex, secret: initialSecretToken })
+        );
+      } catch {
+        // ignore
+      }
+    }
+  }, [connectionStatus, codeInput, initialBrokerIndex, initialSecretToken]);
 
   useEffect(() => {
     if (initialCode && connectionStatus === 'idle') {
@@ -261,6 +287,18 @@ export const RemoteView: React.FC<Props> = ({
             >
               {connectionStatus === 'connecting' ? 'CONNECTING…' : 'CONNECT'}
             </button>
+            {lastSession && !initialCode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCodeInput(lastSession.code);
+                  onConnect(lastSession.code, lastSession.brokerIdx, lastSession.secret);
+                }}
+                className="w-full py-2.5 border border-neutral-600 text-[11px] font-mono font-bold uppercase tracking-widest hover:border-white"
+              >
+                Resume Last Room ({lastSession.code})
+              </button>
+            )}
           </div>
 
           {statusDetail && (
@@ -346,7 +384,15 @@ export const RemoteView: React.FC<Props> = ({
             {listening ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
           </button>
           <button
-            onClick={onDisconnect}
+            onClick={() => {
+              try {
+                sessionStorage.removeItem('optipair_last_remote');
+              } catch {
+                // ignore
+              }
+              setLastSession(null);
+              onDisconnect();
+            }}
             className="p-2 border border-neutral-700 text-neutral-400 hover:text-white hover:border-white transition"
             title="Disconnect"
             aria-label="Disconnect"
@@ -373,6 +419,11 @@ export const RemoteView: React.FC<Props> = ({
             ))}
           </div>
           <div className="flex items-center gap-2 text-neutral-300">
+            {prompt?.staircase && (
+              <span className="border border-white px-1.5 py-0.5 text-[9px] font-bold text-white">
+                REV {prompt.staircase.reversals}/{prompt.staircase.targetReversals}
+              </span>
+            )}
             {prompt?.currentMetric && <span className="font-bold text-white">{prompt.currentMetric}</span>}
             {prompt?.trialIndex !== undefined && prompt?.totalTrials !== undefined && (
               <span>[{prompt.trialIndex}/{prompt.totalTrials}]</span>
@@ -381,6 +432,22 @@ export const RemoteView: React.FC<Props> = ({
               <span className="bg-white text-black px-1 font-bold">×{prompt.streak}</span>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Checkup Step Banner */}
+      {prompt?.checkup?.active && (
+        <div className="px-3.5 py-1.5 bg-white text-black font-mono text-[10px] font-bold uppercase tracking-wider flex items-center justify-between gap-2">
+          <span className="truncate">
+            STEP {prompt.checkup.stepIndex + 1}/{prompt.checkup.totalSteps} · {prompt.checkup.stepLabel}
+          </span>
+          <button
+            type="button"
+            onClick={() => sendControl('finish')}
+            className="px-2 py-0.5 bg-black text-white shrink-0"
+          >
+            Save &amp; Next
+          </button>
         </div>
       )}
 
@@ -603,6 +670,40 @@ export const RemoteView: React.FC<Props> = ({
                 </button>
               ))}
             </div>
+          </div>
+        ) : prompt?.kind === 'vernier' ? (
+          <div className="space-y-4 my-auto">
+            <div className="text-center">
+              <div className="text-xs font-mono font-bold uppercase tracking-wider">{prompt.promptLabel}</div>
+              {prompt.subLabel && <div className="text-[11px] font-mono text-neutral-500">{prompt.subLabel}</div>}
+            </div>
+            <div className="grid grid-cols-2 border border-white divide-x divide-white">
+              {(snapshot?.vernier?.barOrientation ?? 'vertical') === 'vertical' ? (
+                <>
+                  <button onClick={() => sendAnswer('left')} className="h-36 bg-black active:bg-white active:text-black font-mono font-black text-xl">
+                    ← LEFT
+                  </button>
+                  <button onClick={() => sendAnswer('right')} className="h-36 bg-black active:bg-white active:text-black font-mono font-black text-xl">
+                    RIGHT →
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button onClick={() => sendAnswer('up')} className="h-36 bg-black active:bg-white active:text-black font-mono font-black text-xl">
+                    ↑ UP
+                  </button>
+                  <button onClick={() => sendAnswer('down')} className="h-36 bg-black active:bg-white active:text-black font-mono font-black text-xl">
+                    ↓ DOWN
+                  </button>
+                </>
+              )}
+            </div>
+            <button
+              onClick={() => sendAnswer('cant-see')}
+              className="w-full py-3 border border-dashed border-neutral-600 text-[11px] font-mono font-bold uppercase tracking-widest text-neutral-400"
+            >
+              Unsure / Aligned
+            </button>
           </div>
         ) : prompt?.kind === 'gabor' ? (
           <div className="space-y-4 my-auto">
@@ -970,7 +1071,7 @@ export const RemoteView: React.FC<Props> = ({
               </button>
             </div>
             <div className="space-y-1">
-              <div className="text-[9px] font-mono uppercase tracking-[0.25em] text-neutral-500 px-1 mb-1">01–07 // Testing</div>
+              <div className="text-[9px] font-mono uppercase tracking-[0.25em] text-neutral-500 px-1 mb-1">01–08 // Testing</div>
               {MODES_CATALOG.filter((m) => m.category === 'test').map((m, i) => (
                 <button
                   key={m.id}
@@ -984,7 +1085,7 @@ export const RemoteView: React.FC<Props> = ({
               ))}
             </div>
             <div className="space-y-1">
-              <div className="text-[9px] font-mono uppercase tracking-[0.25em] text-neutral-500 px-1 mb-1">08–14 // Training</div>
+              <div className="text-[9px] font-mono uppercase tracking-[0.25em] text-neutral-500 px-1 mb-1">09–15 // Training</div>
               {MODES_CATALOG.filter((m) => m.category === 'train').map((m, i) => (
                 <button
                   key={m.id}
@@ -993,7 +1094,7 @@ export const RemoteView: React.FC<Props> = ({
                     snapshot?.activeMode === m.id ? 'bg-white text-black border-white font-bold' : 'border-neutral-800 hover:border-white'
                   }`}
                 >
-                  {String(i + 8).padStart(2, '0')} · {m.shortTitle}
+                  {String(i + 9).padStart(2, '0')} · {m.shortTitle}
                 </button>
               ))}
             </div>

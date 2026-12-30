@@ -464,7 +464,21 @@ export const MODES_CATALOG: ModeMeta[] = [
     recommendedDistanceM: 1.0,
     iconName: 'Zap',
   },
+  {
+    id: 'vernier',
+    category: 'test',
+    title: 'Vernier Hyperacuity',
+    shortTitle: 'Vernier Offset',
+    description: 'Sub-pixel aligned line-segment offset test probing neural hyperacuity beyond the 1-pixel screen grid.',
+    clinicalNote: 'Healthy eyes detect offsets down to ~0.1–0.5 arcminutes (far finer than a single photoreceptor!).',
+    accent: 'slate',
+    badge: 'Hyperacuity',
+    recommendedDistanceM: 2.0,
+    iconName: 'AlignCenterVertical',
+  },
 ];
+
+export const CSF_FREQUENCIES_CPD = [1.5, 3, 6, 12, 18] as const;
 
 export function getModeMeta(id: string | null): ModeMeta | undefined {
   return MODES_CATALOG.find((m) => m.id === id);

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'optipair-v13';
+const CACHE_NAME = 'optipair-v14';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

@@ -264,7 +264,8 @@ export const GaborDisplayView: React.FC<{
   config: GaborConfig;
   calibration: CalibrationData;
   visible?: boolean;
-}> = ({ config, calibration, visible = true }) => {
+  csfLabel?: string;
+}> = ({ config, calibration, visible = true, csfLabel }) => {
   const precision = useDisplayPrecision();
   const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
   const ppd = pxPerDegree(calibration.distanceMeters, calibration.pxPerMm);
@@ -290,6 +291,7 @@ export const GaborDisplayView: React.FC<{
           orientationDeg={config.orientationDeg}
           subBitDither={config.subBitDither}
           highPrecision={config.highPrecision}
+          gamma={calibration.gamma ?? 2.2}
         />
       ) : (
         <div className="w-2.5 h-2.5 bg-neutral-700" />
@@ -301,6 +303,12 @@ export const GaborDisplayView: React.FC<{
           </div>
         )}
         <div className="flex flex-wrap items-center justify-center gap-3 px-4 py-1.5 bg-black text-white border border-black text-xs font-mono">
+          {csfLabel && (
+            <>
+              <span className="bg-white text-black px-1.5 py-0.5 text-[10px] font-bold">{csfLabel}</span>
+              <span>/</span>
+            </>
+          )}
           <span>CONTRAST <strong>{config.contrastPct.toFixed(2)}%</strong></span>
           <span>/</span>
           <span>{config.spatialFreqCpd.toFixed(1)} CPD</span>

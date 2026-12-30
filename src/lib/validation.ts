@@ -30,7 +30,10 @@ const FONT_IDS = new Set([
   'chinese',
 ]);
 const SCRIPT_IDS = new Set(['latin', 'devanagari', 'tamil', 'arabic', 'chinese']);
-const OPTOTYPE_SETS = new Set(['sloan', 'tumbling-e', 'landolt-c', 'numbers', 'crowded-sloan']);
+const OPTOTYPE_SETS = new Set(['sloan', 'tumbling-e', 'landolt-c', 'numbers', 'crowded-sloan', 'etdrs']);
+const COLOR_DENSITIES = new Set(['standard', 'high', 'ultra']);
+const GABOR_SUBMODES = new Set(['single', 'csf']);
+const VERNIER_ORIENTATIONS = new Set(['vertical', 'horizontal']);
 const PROGRESSIONS = new Set(['adaptive', 'manual']);
 const COLOR_FILTERS = new Set(['all', 'red-green', 'tritan']);
 const ASTIG_SUBMODES = new Set(['clock', 'duochrome']);
@@ -163,6 +166,8 @@ export function sanitizeCalibrationPatch(raw: unknown): Partial<CalibrationData>
   }
   const label = asStr(raw.detectedLabel, 80);
   if (label !== undefined) out.detectedLabel = label;
+  const gamma = asFiniteNum(raw.gamma, 1.4, 3.0);
+  if (gamma !== undefined) out.gamma = Number(gamma.toFixed(2));
   return out;
 }
 
@@ -181,6 +186,7 @@ const VALID_CONFIG_SECTIONS = new Set([
   'crowding',
   'breakCoach',
   'flashMemory',
+  'vernier',
 ]);
 
 export function sanitizeConfigPatch(
@@ -254,6 +260,9 @@ export function sanitizeConfigPatch(
       const idx = asFiniteNum(raw.plateIndex, 0, 50);
       if (idx !== undefined) safe.plateIndex = Math.round(idx);
       if (typeof raw.filterType === 'string' && COLOR_FILTERS.has(raw.filterType)) safe.filterType = raw.filterType;
+      if (typeof raw.density === 'string' && COLOR_DENSITIES.has(raw.density)) safe.density = raw.density;
+      const so = asFiniteNum(raw.seedOffset, 0, 999999);
+      if (so !== undefined) safe.seedOffset = Math.round(so);
       break;
     }
     case 'astigmatism': {
@@ -322,6 +331,7 @@ export function sanitizeConfigPatch(
       break;
     }
     case 'gabor': {
+      if (typeof raw.subMode === 'string' && GABOR_SUBMODES.has(raw.subMode)) safe.subMode = raw.subMode;
       if (typeof raw.progression === 'string' && PROGRESSIONS.has(raw.progression)) safe.progression = raw.progression;
       const cp = asFiniteNum(raw.contrastPct, 0.1, 100);
       if (cp !== undefined) safe.contrastPct = Number(cp.toFixed(2));
@@ -368,6 +378,15 @@ export function sanitizeConfigPatch(
       const len = asFiniteNum(raw.length, 2, 12);
       if (len !== undefined) safe.length = Math.round(len);
       if (typeof raw.fontPreset === 'string' && FONT_IDS.has(raw.fontPreset)) safe.fontPreset = raw.fontPreset;
+      break;
+    }
+    case 'vernier': {
+      if (typeof raw.progression === 'string' && PROGRESSIONS.has(raw.progression)) safe.progression = raw.progression;
+      const off = asFiniteNum(raw.offsetArcmin, 0.05, 20);
+      if (off !== undefined) safe.offsetArcmin = Number(off.toFixed(2));
+      if (typeof raw.barOrientation === 'string' && VERNIER_ORIENTATIONS.has(raw.barOrientation)) safe.barOrientation = raw.barOrientation;
+      const gap = asFiniteNum(raw.gapArcmin, 0, 12);
+      if (gap !== undefined) safe.gapArcmin = Number(gap.toFixed(1));
       break;
     }
   }

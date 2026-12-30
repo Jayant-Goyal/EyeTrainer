@@ -19,9 +19,10 @@ export type ModeId =
   | 'gabor'
   | 'crowding'
   | 'break-coach'
-  | 'flash-memory';
+  | 'flash-memory'
+  | 'vernier';
 
-export type OptotypeSet = 'sloan' | 'tumbling-e' | 'landolt-c' | 'numbers' | 'crowded-sloan';
+export type OptotypeSet = 'sloan' | 'tumbling-e' | 'landolt-c' | 'numbers' | 'crowded-sloan' | 'etdrs';
 export type Direction = 'up' | 'down' | 'left' | 'right';
 export type Direction8 = Direction | 'up-left' | 'up-right' | 'down-left' | 'down-right';
 
@@ -48,6 +49,7 @@ export interface CalibrationData {
   screenHeightPx: number;
   devicePixelRatio: number;
   detectedLabel: string;
+  gamma?: number; // measured display gamma (default 2.2)
   updatedAt: number;
 }
 
@@ -92,6 +94,8 @@ export interface ContrastConfig {
 export interface ColorVisionConfig {
   plateIndex: number;
   filterType: 'all' | 'red-green' | 'tritan';
+  density: 'standard' | 'high' | 'ultra';
+  seedOffset: number;
 }
 
 export interface AstigmatismConfig {
@@ -138,6 +142,7 @@ export interface PeripheralConfig {
 }
 
 export interface GaborConfig {
+  subMode: 'single' | 'csf';
   progression: ProgressionMode;
   contrastPct: number; // 0.1 - 100
   spatialFreqCpd: number; // cycles per degree (up to 24)
@@ -146,6 +151,13 @@ export interface GaborConfig {
   flashMs: number; // 0 = steady, 100-1000 = brief flash
   subBitDither: boolean;
   highPrecision: boolean; // opt-in float16/HDR canvas when supported
+}
+
+export interface VernierConfig {
+  progression: ProgressionMode;
+  offsetArcmin: number; // hyperacuity offset in arcminutes (0.05..20)
+  barOrientation: 'vertical' | 'horizontal';
+  gapArcmin: number; // gap between top/bottom or left/right bars
 }
 
 export interface CrowdingConfig {
@@ -222,6 +234,7 @@ export interface PromptDescriptor {
     | 'amsler'
     | 'accommodative'
     | 'gabor'
+    | 'vernier'
     | 'flash-text'
     | 'stroop'
     | 'legibility'
@@ -247,6 +260,19 @@ export interface PromptDescriptor {
   isPaused?: boolean;
   isRunning?: boolean;
   feedback?: { correct: boolean; text: string; ts: number } | null;
+  staircase?: {
+    reversals: number;
+    targetReversals: number;
+    downStreak: number;
+    complete: boolean;
+    label?: string;
+  };
+  checkup?: {
+    active: boolean;
+    stepIndex: number;
+    totalSteps: number;
+    stepLabel: string;
+  };
 }
 
 export interface SyncedStateSnapshot {
@@ -268,6 +294,7 @@ export interface SyncedStateSnapshot {
   crowding: CrowdingConfig;
   breakCoach: BreakCoachConfig;
   flashMemory: FlashMemoryConfig;
+  vernier: VernierConfig;
   sessionSummary?: SessionRecord | null;
   distanceTarget?: {
     active: boolean;

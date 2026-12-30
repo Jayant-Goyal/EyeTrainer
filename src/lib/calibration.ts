@@ -237,15 +237,32 @@ export function wcagContrastRatio(fgHex: string, bgHex: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-function linearToSrgbByte(lin: number): number {
+function linearToSrgbByte(lin: number, gamma = 2.2): number {
   const c = clamp(lin, 0, 1);
-  const s = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+  const s =
+    Math.abs(gamma - 2.2) > 0.02
+      ? Math.pow(c, 1 / gamma)
+      : c <= 0.0031308
+        ? c * 12.92
+        : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
   return Math.round(clamp(s * 255, 0, 255));
 }
 
-function srgbByteToLinear(byte: number): number {
+function srgbByteToLinear(byte: number, gamma = 2.2): number {
   const s = clamp(byte / 255, 0, 1);
-  return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  if (Math.abs(gamma - 2.2) > 0.02) return Math.pow(s, gamma);
+  return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+}
+
+function linearToFloatByte(lin: number, gamma = 2.2): number {
+  const c = clamp(lin, 0, 1);
+  const s =
+    Math.abs(gamma - 2.2) > 0.02
+      ? Math.pow(c, 1 / gamma)
+      : c <= 0.0031308
+        ? c * 12.92
+        : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+  return s * 255;
 }
 
 export interface ContrastPairResult {
@@ -265,26 +282,27 @@ export interface ContrastPairResult {
   deltaSteps: number;
 }
 
-export function contrastColorPair(logCS: number, inverted: boolean): ContrastPairResult {
+export function contrastColorPair(logCS: number, inverted: boolean, gamma = 2.2): ContrastPairResult {
   const c = logCSToContrastFraction(logCS);
   const nominalPct = Number((c * 100).toFixed(2));
+  const safeGamma = clamp(Number.isFinite(gamma) ? gamma : 2.2, 1.4, 3.0);
 
   if (!inverted) {
     // True neutral white bg (255,255,255), exact gamma-linearized Weber contrast: L_fg = L_bg * (1 - c)
     const bgByte = 255;
-    const bgLin = srgbByteToLinear(bgByte);
+    const bgLin = srgbByteToLinear(bgByte, safeGamma);
     const fgLin = clamp(bgLin * (1 - c), 0, bgLin);
     // Find surrounding integer sRGB bytes bracketing fgLin
-    const exactFgFloat = (fgLin <= 0.0031308 ? fgLin * 12.92 : 1.055 * Math.pow(fgLin, 1 / 2.4) - 0.055) * 255;
+    const exactFgFloat = linearToFloatByte(fgLin, safeGamma);
     const loByte = clamp(Math.floor(exactFgFloat), 0, 254);
     const hiByte = clamp(loByte + 1, 1, 255);
-    const loLin = srgbByteToLinear(loByte);
-    const hiLin = srgbByteToLinear(hiByte);
+    const loLin = srgbByteToLinear(loByte, safeGamma);
+    const hiLin = srgbByteToLinear(hiByte, safeGamma);
     const ditherProbLo = hiLin > loLin ? clamp((hiLin - fgLin) / (hiLin - loLin), 0, 1) : 1;
     const isSubBit = hiByte === bgByte && ditherProbLo > 0 && ditherProbLo < 0.99;
 
-    const fgByte = Math.min(254, linearToSrgbByte(fgLin));
-    const effLin = isSubBit ? fgLin : srgbByteToLinear(fgByte);
+    const fgByte = Math.min(254, linearToSrgbByte(fgLin, safeGamma));
+    const effLin = isSubBit ? fgLin : srgbByteToLinear(fgByte, safeGamma);
     const actualC = (bgLin - effLin) / bgLin;
     return {
       fg: `rgb(${fgByte}, ${fgByte}, ${fgByte})`,
@@ -305,21 +323,19 @@ export function contrastColorPair(logCS: number, inverted: boolean): ContrastPai
   }
 
   // True neutral dark gray bg (56,56,56): exact Weber positive contrast L_fg = L_bg * (1 + c)
-  // Using L_bg * (1 + c) instead of (1 - L_bg) * c lets dark mode step cleanly all the way down to 1/255 & sub-bit!
   const bgByte = 56;
-  const bgLin = srgbByteToLinear(bgByte);
+  const bgLin = srgbByteToLinear(bgByte, safeGamma);
   const fgLin = clamp(bgLin * (1 + c), bgLin, 1.0);
-  const exactFgFloat = (fgLin <= 0.0031308 ? fgLin * 12.92 : 1.055 * Math.pow(fgLin, 1 / 2.4) - 0.055) * 255;
+  const exactFgFloat = linearToFloatByte(fgLin, safeGamma);
   const loByte = clamp(Math.floor(exactFgFloat), bgByte, 254);
   const hiByte = clamp(loByte + 1, bgByte + 1, 255);
-  const loLin = srgbByteToLinear(loByte);
-  const hiLin = srgbByteToLinear(hiByte);
-  // Fraction of pixels that should be loByte to hit exact mean luminance fgLin
+  const loLin = srgbByteToLinear(loByte, safeGamma);
+  const hiLin = srgbByteToLinear(hiByte, safeGamma);
   const ditherProbLo = hiLin > loLin ? clamp((hiLin - fgLin) / (hiLin - loLin), 0, 1) : 0;
   const isSubBit = loByte === bgByte && ditherProbLo > 0.01 && ditherProbLo < 1;
 
-  const fgByte = Math.max(bgByte + 1, linearToSrgbByte(fgLin));
-  const effLin = isSubBit ? fgLin : srgbByteToLinear(fgByte);
+  const fgByte = Math.max(bgByte + 1, linearToSrgbByte(fgLin, safeGamma));
+  const effLin = isSubBit ? fgLin : srgbByteToLinear(fgByte, safeGamma);
   const actualWeber = (effLin - bgLin) / bgLin;
   return {
     fg: `rgb(${fgByte}, ${fgByte}, ${fgByte})`,

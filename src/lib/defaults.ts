@@ -14,6 +14,7 @@ import type {
   NearReadingConfig,
   PeripheralConfig,
   SaccadesConfig,
+  VernierConfig,
 } from '../types';
 import { SCRIPT_SAMPLES } from './catalog';
 
@@ -71,6 +72,8 @@ export const DEFAULT_LEGIBILITY: LegibilityConfig = {
 export const DEFAULT_COLOR_VISION: ColorVisionConfig = {
   plateIndex: 0,
   filterType: 'all',
+  density: 'high',
+  seedOffset: 0,
 };
 
 export const DEFAULT_ASTIGMATISM: AstigmatismConfig = {
@@ -117,6 +120,7 @@ export const DEFAULT_PERIPHERAL: PeripheralConfig = {
 };
 
 export const DEFAULT_GABOR: GaborConfig = {
+  subMode: 'single',
   progression: 'adaptive',
   contrastPct: 40,
   spatialFreqCpd: 3.0,
@@ -125,6 +129,13 @@ export const DEFAULT_GABOR: GaborConfig = {
   flashMs: 0,
   subBitDither: true,
   highPrecision: true,
+};
+
+export const DEFAULT_VERNIER: VernierConfig = {
+  progression: 'adaptive',
+  offsetArcmin: 4.0,
+  barOrientation: 'vertical',
+  gapArcmin: 2.0,
 };
 
 export const DEFAULT_CROWDING: CrowdingConfig = {

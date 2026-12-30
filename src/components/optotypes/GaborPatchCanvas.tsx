@@ -20,9 +20,14 @@ interface Props {
   orientationDeg: number;
   subBitDither?: boolean;
   highPrecision?: boolean;
+  gamma?: number;
 }
 
-const MEAN_LIN_188 = srgbByteToLinear(188); // matches #bcbcbc background exactly (zero edge halo)
+const linearFromByte = (byte: number, gamma: number) =>
+  Math.abs(gamma - 2.2) > 0.02 ? Math.pow(byte / 255, gamma) : srgbByteToLinear(byte);
+
+const srgbUnitFromLinear = (lin: number, gamma: number) =>
+  Math.abs(gamma - 2.2) > 0.02 ? Math.pow(Math.max(0, lin), 1 / gamma) : linearToSrgbUnit(lin);
 
 export const GaborPatchCanvas: React.FC<Props> = ({
   sizePx,
@@ -31,6 +36,7 @@ export const GaborPatchCanvas: React.FC<Props> = ({
   orientationDeg,
   subBitDither = true,
   highPrecision = true,
+  gamma = 2.2,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const precision = useDisplayPrecision();
@@ -54,7 +60,8 @@ export const GaborPatchCanvas: React.FC<Props> = ({
     const cosT = Math.cos(theta);
     const sinT = Math.sin(theta);
     const freq = (cyclesPerPatch * Math.PI * 2) / dim;
-    const meanLin = MEAN_LIN_188;
+    const safeGamma = Math.max(1.4, Math.min(3.0, Number.isFinite(gamma) ? gamma : 2.2));
+    const meanLin = linearFromByte(188, safeGamma);
     const michelson = Math.max(0.0005, Math.min(1, contrastPct / 100));
     const ampLin = Math.min(meanLin, 1 - meanLin) * michelson;
 
@@ -70,7 +77,7 @@ export const GaborPatchCanvas: React.FC<Props> = ({
             const xTheta = dx * cosT + dy * sinT;
             const gaussian = Math.exp(-(dx * dx + dy * dy) / twoSigmaSq);
             const grating = Math.sin(xTheta * freq);
-            const val = Math.max(0, Math.min(1, linearToSrgbUnit(meanLin + ampLin * gaussian * grating)));
+            const val = Math.max(0, Math.min(1, srgbUnitFromLinear(meanLin + ampLin * gaussian * grating, safeGamma)));
             const idx = (y * dim + x) * 4;
             data[idx] = val;
             data[idx + 1] = val;
@@ -95,7 +102,7 @@ export const GaborPatchCanvas: React.FC<Props> = ({
         const xTheta = dx * cosT + dy * sinT;
         const gaussian = Math.exp(-(dx * dx + dy * dy) / twoSigmaSq);
         const grating = Math.sin(xTheta * freq);
-        const fByte = Math.max(0, Math.min(255, linearToSrgbUnit(meanLin + ampLin * gaussian * grating) * 255));
+        const fByte = Math.max(0, Math.min(255, srgbUnitFromLinear(meanLin + ampLin * gaussian * grating, safeGamma) * 255));
         let val: number;
         if (subBitDither) {
           const lo = Math.floor(fByte);
@@ -115,7 +122,7 @@ export const GaborPatchCanvas: React.FC<Props> = ({
       }
     }
     ctx.putImageData(img, 0, 0);
-  }, [sizePx, contrastPct, cyclesPerPatch, orientationDeg, subBitDither, useFloat16]);
+  }, [sizePx, contrastPct, cyclesPerPatch, orientationDeg, subBitDither, useFloat16, gamma]);
 
   // Background matches #bcbcbc (188/255) identically in both float16 and 8-bit modes
   const cssDim = Math.max(16, Math.min(460, Math.round(sizePx)));

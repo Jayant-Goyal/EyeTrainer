@@ -1,16 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  AlignCenterVertical,
   ArrowLeft,
   ArrowLeftRight,
   BarChart3,
   BookOpen,
+  ClipboardCheck,
   Compass,
   Contrast,
   Copy,
   Crosshair,
   Eye,
   Grid3x3,
+  Keyboard,
   Maximize,
   Maximize2,
   Minimize,
@@ -58,6 +61,7 @@ import type {
   SessionRecord,
   SyncedStateSnapshot,
   UserProfile,
+  VernierConfig,
 } from './types';
 import {
   DEFAULT_ACCOMMODATIVE,
@@ -74,8 +78,10 @@ import {
   DEFAULT_NEAR_READING,
   DEFAULT_PERIPHERAL,
   DEFAULT_SACCADES,
+  DEFAULT_VERNIER,
 } from './lib/defaults';
 import {
+  CSF_FREQUENCIES_CPD,
   FLASH_WORDS,
   ISHIHARA_PLATES,
   JAEGER_LEVELS,
@@ -89,6 +95,14 @@ import {
 } from './lib/catalog';
 import { clamp, computePhysicalScreenInches, formatDistance, logMARToSnellen20 } from './lib/calibration';
 import { evaluateSession, tierBadgeClass, type SessionEvaluation } from './lib/scoreAnalysis';
+import {
+  advanceStaircase,
+  createStaircaseState,
+  getStaircaseThreshold,
+  type StaircaseState,
+} from './lib/staircase';
+import { computeEtdrsLogMAR, generateEtdrsChart, type EtdrsRow } from './components/optotypes/EtdrsWallChart';
+import type { CheckupStep } from './components/CheckupModal';
 import {
   appendSession,
   computeStreakDays,
@@ -104,15 +118,12 @@ import {
 import { ConnectionStatus, PeerLink, buildRemoteJoinUrl, getInitialRoleFromUrl } from './lib/peer';
 import { playSound, requestWakeLock, speakText, toggleFullscreen } from './lib/audio';
 import { QrCodeBox } from './components/QrCodeBox';
-import { CalibrationModal } from './components/CalibrationModal';
-import { AnalyticsModal } from './components/AnalyticsModal';
 import {
   DISTANCE_TARGET_ASPECT,
   DistanceTargetOverlay,
   computeDistanceTargetSize,
 } from './components/DistanceTargetOverlay';
 import { useWindowSize } from './lib/useWindowSize';
-import { RemoteView } from './components/RemoteView';
 import { DisplayModeControls } from './components/DisplayModeControls';
 import {
   AcuityDisplayView,
@@ -122,7 +133,28 @@ import {
   ContrastDisplayView,
   LegibilityDisplayView,
   NearReadingDisplayView,
+  VernierDisplayView,
 } from './components/modes/VisionTestViews';
+
+// Code-split heavy modals and remote controller to keep initial load snappy
+const CalibrationModal = lazy(() =>
+  import('./components/CalibrationModal').then((m) => ({ default: m.CalibrationModal }))
+);
+const AnalyticsModal = lazy(() =>
+  import('./components/AnalyticsModal').then((m) => ({ default: m.AnalyticsModal }))
+);
+const RemoteView = lazy(() =>
+  import('./components/RemoteView').then((m) => ({ default: m.RemoteView }))
+);
+const CheckupModal = lazy(() =>
+  import('./components/CheckupModal').then((m) => ({ default: m.CheckupModal }))
+);
+const PrintableReport = lazy(() =>
+  import('./components/PrintableReport').then((m) => ({ default: m.PrintableReport }))
+);
+const ShortcutsModal = lazy(() =>
+  import('./components/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal }))
+);
 import {
   AccommodativeDisplayView,
   BreakCoachDisplayView as TrainBreakCoachView,
@@ -148,6 +180,7 @@ const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   Maximize2,
   Timer,
   Zap,
+  AlignCenterVertical,
 };
 
 const DIRS4: Direction[] = ['up', 'down', 'left', 'right'];
@@ -181,6 +214,12 @@ export default function App() {
   const [showCalibration, setShowCalibration] = useState(false);
   const [showDistanceTarget, setShowDistanceTarget] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
+  const [showCheckup, setShowCheckup] = useState(false);
+  const [showReport, setShowReport] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [checkupSteps, setCheckupSteps] = useState<CheckupStep[] | null>(null);
+  const [checkupIdx, setCheckupIdx] = useState(0);
+  const [checkupName, setCheckupName] = useState('');
   const winSize = useWindowSize();
   const [showQrModal, setShowQrModal] = useState(false);
   const [showControls, setShowControls] = useState(true);
@@ -216,6 +255,18 @@ export default function App() {
   const [crowding, setCrowding] = useState<CrowdingConfig>(DEFAULT_CROWDING);
   const [breakCoach, setBreakCoach] = useState<BreakCoachConfig>(DEFAULT_BREAK_COACH);
   const [flashMemory, setFlashMemory] = useState<FlashMemoryConfig>(DEFAULT_FLASH_MEMORY);
+  const [vernier, setVernier] = useState<VernierConfig>(DEFAULT_VERNIER);
+  const [vernierSign, setVernierSign] = useState<-1 | 1>(1);
+
+  // ETDRS chart state
+  const [etdrsRows, setEtdrsRows] = useState<EtdrsRow[]>(() => generateEtdrsChart(1));
+  const [etdrsCorrect, setEtdrsCorrect] = useState<Set<string>>(() => new Set());
+  const etdrsSeedRef = useRef(1);
+
+  // Adaptive 2-down/1-up Levitt staircase + CSF curve sweep state
+  const [staircase, setStaircase] = useState<StaircaseState>(() => createStaircaseState());
+  const [csfIdx, setCsfIdx] = useState(0);
+  const [csfResults, setCsfResults] = useState<{ freq: number; pct: number }[]>([]);
 
   // Runtime trial state
   const sessionStartRef = useRef<number>(Date.now());
@@ -472,6 +523,9 @@ export default function App() {
     setBestLogMAR(null);
     setBestLogCS(null);
     setBestGaborPct(null);
+    setStaircase(createStaircaseState());
+    setCsfIdx(0);
+    setCsfResults([]);
     setDuochromeChoice(null);
     setColorVisionDone(false);
     setColorBreakdown({ controlWrong: 0, rgWrong: 0, tritanWrong: 0 });
@@ -483,7 +537,15 @@ export default function App() {
     if (!mode) return;
 
     if (mode === 'acuity') {
-      generateAcuityStimulus(acuity);
+      if (acuity.optotypeSet === 'etdrs') {
+        etdrsSeedRef.current += 1;
+        setEtdrsRows(generateEtdrsChart(etdrsSeedRef.current));
+        setEtdrsCorrect(new Set());
+      } else {
+        generateAcuityStimulus(acuity);
+      }
+    } else if (mode === 'vernier') {
+      setVernierSign(Math.random() < 0.5 ? -1 : 1);
     } else if (mode === 'contrast') {
       generateContrastStimulus(contrast);
     } else if (mode === 'color-vision') {
@@ -584,44 +646,83 @@ export default function App() {
     let notes: string | undefined;
 
     // Prevent fake 0-trial saved records on scored tests/drills
+    const isEtdrs = activeMode === 'acuity' && acuity.optotypeSet === 'etdrs';
     const requiresTrial =
-      activeMode === 'acuity' ||
+      (activeMode === 'acuity' && !isEtdrs) ||
       activeMode === 'contrast' ||
       activeMode === 'gabor' ||
+      activeMode === 'vernier' ||
       activeMode === 'color-vision' ||
       activeMode === 'peripheral' ||
       activeMode === 'crowding' ||
       activeMode === 'flash-memory';
 
-    if (requiresTrial && trialCount === 0) {
+    if (requiresTrial && trialCount === 0 && csfResults.length === 0) {
       showToast('Answer at least one trial before saving.');
       return;
     }
 
+    const stRes = getStaircaseThreshold(staircase, 4);
+
     if (activeMode === 'acuity') {
-      if (bestLogMAR === null) {
+      if (isEtdrs) {
+        const etScore = computeEtdrsLogMAR(etdrsCorrect.size);
+        label = 'ETDRS LogMAR';
+        value = etScore;
+        display = `${logMARToSnellen20(etScore)} (${etScore.toFixed(2)} · ${etdrsCorrect.size}/70)`;
+      } else if (stRes) {
+        label = 'LogMAR';
+        value = Number(stRes.threshold.toFixed(2));
+        display = `${logMARToSnellen20(value)} (${value.toFixed(2)} ±${stRes.spread.toFixed(2)})`;
+      } else if (bestLogMAR !== null) {
+        label = 'LogMAR';
+        value = Number(bestLogMAR.toFixed(2));
+        display = `${logMARToSnellen20(bestLogMAR)} (${bestLogMAR.toFixed(2)})`;
+      } else {
         showToast('No correct answer recorded yet — keep stepping larger.');
         return;
       }
-      label = 'LogMAR';
-      value = Number(bestLogMAR.toFixed(2));
-      display = `${logMARToSnellen20(bestLogMAR)} (${bestLogMAR.toFixed(2)})`;
     } else if (activeMode === 'contrast') {
-      if (bestLogCS === null) {
+      if (stRes) {
+        label = 'logCS';
+        value = Number(stRes.threshold.toFixed(2));
+        display = `${value.toFixed(2)} logCS (±${stRes.spread.toFixed(2)})`;
+      } else if (bestLogCS !== null) {
+        label = 'logCS';
+        value = Number(bestLogCS.toFixed(2));
+        display = `${bestLogCS.toFixed(2)} logCS`;
+      } else {
         showToast('No correct answer recorded yet — lower logCS to retry.');
         return;
       }
-      label = 'logCS';
-      value = Number(bestLogCS.toFixed(2));
-      display = `${bestLogCS.toFixed(2)} logCS`;
     } else if (activeMode === 'gabor') {
-      if (bestGaborPct === null) {
+      if (gabor.subMode === 'csf' && csfResults.length > 0) {
+        const bestEntry = csfResults.reduce((a, b) => (b.pct < a.pct ? b : a));
+        label = 'CSF Peak %';
+        value = Number(bestEntry.pct.toFixed(2));
+        display = `Peak ${bestEntry.pct.toFixed(2)}% @ ${bestEntry.freq} cpd (${csfResults.length}/5)`;
+      } else if (stRes) {
+        label = 'Threshold %';
+        value = Number(stRes.threshold.toFixed(2));
+        display = `${value.toFixed(2)}% (±${stRes.spread.toFixed(2)})`;
+      } else if (bestGaborPct !== null) {
+        label = 'Threshold %';
+        value = Number(bestGaborPct.toFixed(2));
+        display = `${bestGaborPct.toFixed(2)}% contrast`;
+      } else {
         showToast('No correct tilt recorded yet — increase contrast to retry.');
         return;
       }
-      label = 'Threshold %';
-      value = Number(bestGaborPct.toFixed(2));
-      display = `${bestGaborPct.toFixed(2)}% contrast`;
+    } else if (activeMode === 'vernier') {
+      if (stRes) {
+        label = 'Offset arcmin';
+        value = Number(stRes.threshold.toFixed(2));
+        display = `${value.toFixed(2)}′ (${Math.round(value * 60)}″)`;
+      } else {
+        label = 'Offset arcmin';
+        value = Number(vernier.offsetArcmin.toFixed(2));
+        display = `${vernier.offsetArcmin.toFixed(2)}′`;
+      }
     } else if (activeMode === 'color-vision') {
       const parts: string[] = [];
       if (colorBreakdown.controlWrong > 0) parts.push(`Ctrl:${colorBreakdown.controlWrong} miss`);
@@ -666,27 +767,38 @@ export default function App() {
         sloan: 'Sloan',
         'crowded-sloan': 'Crowded Sloan',
         numbers: 'Numbers',
+        etdrs: 'ETDRS Chart',
       };
       variantParts = [setNames[acuity.optotypeSet] || acuity.optotypeSet];
       if ((acuity.optotypeSet === 'tumbling-e' || acuity.optotypeSet === 'landolt-c') && acuity.directions8) {
         variantParts.push('8-Way');
-      } else if (acuity.optotypeSet !== 'tumbling-e' && acuity.optotypeSet !== 'landolt-c' && acuity.countPerRow > 1) {
+      } else if (acuity.optotypeSet !== 'tumbling-e' && acuity.optotypeSet !== 'landolt-c' && acuity.optotypeSet !== 'etdrs' && acuity.countPerRow > 1) {
         variantParts.push(`${acuity.countPerRow}/row`);
       }
-      if (acuity.showCrowdingBars) variantParts.push('Crowded');
+      if (acuity.optotypeSet !== 'etdrs' && acuity.showCrowdingBars) variantParts.push('Crowded');
       details.variant = variantParts.join(' · ');
       details.optotypeSet = acuity.optotypeSet;
       details.directions = acuity.directions8 ? 8 : 4;
       details.countPerRow = acuity.countPerRow;
       details.crowded = acuity.showCrowdingBars || acuity.optotypeSet === 'crowded-sloan';
+      if (acuity.optotypeSet === 'etdrs') details.lettersCorrect = etdrsCorrect.size;
+      if (staircase.reversals.length > 0) details.reversals = staircase.reversals.length;
     } else if (activeMode === 'contrast') {
       variantParts = [contrast.mode === 'triplet' ? 'Triplet' : 'Single', contrast.inverted ? 'Dark BG' : 'Light BG'];
       details.variant = variantParts.join(' · ');
       details.letterLogMAR = contrast.letterLogMAR;
       details.highPrecision = contrast.highPrecision;
+      if (staircase.reversals.length > 0) details.reversals = staircase.reversals.length;
     } else if (activeMode === 'gabor') {
-      details.variant = `${gabor.spatialFreqCpd.toFixed(1)} cpd · ${gabor.sizeDeg.toFixed(1)}°`;
-      details.spatialFreqCpd = gabor.spatialFreqCpd;
+      if (gabor.subMode === 'csf' && csfResults.length > 0) {
+        details.variant = `CSF Curve (${csfResults.length}/5)`;
+        details.csfCurve = csfResults.map((r) => `${r.freq}:${r.pct.toFixed(2)}`).join(',');
+      } else {
+        details.variant = `${gabor.spatialFreqCpd.toFixed(1)} cpd · ${gabor.sizeDeg.toFixed(1)}°`;
+        details.spatialFreqCpd = gabor.spatialFreqCpd;
+      }
+    } else if (activeMode === 'vernier') {
+      details.variant = `${vernier.barOrientation} · gap ${vernier.gapArcmin.toFixed(1)}′`;
     } else if (activeMode === 'color-vision') {
       details.variant = colorVision.filterType === 'all' ? 'All Plates' : colorVision.filterType.toUpperCase();
     } else if (activeMode === 'astigmatism') {
@@ -731,8 +843,40 @@ export default function App() {
     });
     playSound('complete', settings.soundEnabled);
     showToast(`Saved ${meta.shortTitle} (${settings.activeEye}): ${display} — ${ev.badge}`);
+
+    // If inside Guided Checkup wizard, advance smoothly to next step or open A4 Report Card!
+    if (checkupSteps) {
+      const nextIdx = checkupIdx + 1;
+      if (nextIdx >= checkupSteps.length) {
+        setCheckupSteps(null);
+        setShowDistanceTarget(false);
+        setShowReport(true);
+        showToast(`${checkupName} complete — Report Card ready!`);
+      } else {
+        const nxt = checkupSteps[nextIdx];
+        setCheckupIdx(nextIdx);
+        setSettings((s) => ({ ...s, activeEye: nxt.eye }));
+        if (nxt.mode === 'distance-target') {
+          setShowDistanceTarget(true);
+        } else {
+          setShowDistanceTarget(false);
+          startMode(nxt.mode);
+        }
+      }
+    }
   }, [
     activeMode,
+    checkupIdx,
+    checkupName,
+    checkupSteps,
+    csfResults,
+    etdrsCorrect.size,
+    gabor.subMode,
+    staircase,
+    startMode,
+    vernier.barOrientation,
+    vernier.gapArcmin,
+    vernier.offsetArcmin,
     accommRep,
     accommTimes,
     acuity.countPerRow,
@@ -796,25 +940,51 @@ export default function App() {
           setBestLogMAR((b) => (b === null ? acuity.logMAR : Math.min(b, acuity.logMAR)));
           playSound('correct', settings.soundEnabled);
           setFeedback({ correct: true, text: `Correct! (${expected.toUpperCase()})`, ts: Date.now() });
-          if (acuity.progression === 'adaptive') {
-            const idx = LOGMAR_STEPS.indexOf(acuity.logMAR as (typeof LOGMAR_STEPS)[number]);
-            const nextLogMAR =
-              idx >= 0 && idx < LOGMAR_STEPS.length - 1
-                ? LOGMAR_STEPS[idx + 1]
-                : Math.max(-0.5, Number((acuity.logMAR - 0.1).toFixed(2)));
-            setAcuity((prev) => ({ ...prev, logMAR: nextLogMAR }));
+          if (acuity.progression === 'adaptive' && acuity.optotypeSet !== 'etdrs') {
+            const step = advanceStaircase(
+              staircase,
+              acuity.logMAR,
+              true,
+              (lv) => {
+                const idx = LOGMAR_STEPS.indexOf(lv as (typeof LOGMAR_STEPS)[number]);
+                return idx >= 0 && idx < LOGMAR_STEPS.length - 1
+                  ? LOGMAR_STEPS[idx + 1]
+                  : Math.max(-0.5, Number((lv - 0.1).toFixed(2)));
+              },
+              (lv) => Math.min(1.0, Number((lv + 0.1).toFixed(2))),
+              { downCount: 2, targetReversals: 6 }
+            );
+            setStaircase(step.state);
+            setAcuity((prev) => ({ ...prev, logMAR: step.nextLevel }));
+            if (step.state.complete && !staircase.complete) {
+              const th = getStaircaseThreshold(step.state, 4);
+              showToast(`Staircase complete (6 rev)! Avg: ${th ? logMARToSnellen20(th.threshold) : ''} — tap Save.`);
+            }
           }
         } else {
           setStreak(0);
           playSound('wrong', settings.soundEnabled);
           setFeedback({ correct: false, text: `Answer was ${expected.toUpperCase()}`, ts: Date.now() });
-          if (acuity.progression === 'adaptive') {
-            const idx = LOGMAR_STEPS.indexOf(acuity.logMAR as (typeof LOGMAR_STEPS)[number]);
-            const nextLogMAR =
-              idx > 0
-                ? LOGMAR_STEPS[idx - 1]
-                : Math.min(1.0, Number((acuity.logMAR + 0.1).toFixed(2)));
-            setAcuity((prev) => ({ ...prev, logMAR: nextLogMAR }));
+          if (acuity.progression === 'adaptive' && acuity.optotypeSet !== 'etdrs') {
+            const step = advanceStaircase(
+              staircase,
+              acuity.logMAR,
+              false,
+              (lv) => Math.max(-0.5, Number((lv - 0.1).toFixed(2))),
+              (lv) => {
+                const idx = LOGMAR_STEPS.indexOf(lv as (typeof LOGMAR_STEPS)[number]);
+                return idx > 0
+                  ? LOGMAR_STEPS[idx - 1]
+                  : Math.min(1.0, Number((lv + 0.1).toFixed(2)));
+              },
+              { downCount: 2, targetReversals: 6 }
+            );
+            setStaircase(step.state);
+            setAcuity((prev) => ({ ...prev, logMAR: step.nextLevel }));
+            if (step.state.complete && !staircase.complete) {
+              const th = getStaircaseThreshold(step.state, 4);
+              showToast(`Staircase complete (6 rev)! Avg: ${th ? logMARToSnellen20(th.threshold) : ''} — tap Save.`);
+            }
           }
         }
         generateAcuityStimulus();
@@ -834,15 +1004,26 @@ export default function App() {
           playSound('correct', settings.soundEnabled);
           setFeedback({ correct: true, text: `Correct! (${contrastText})`, ts: Date.now() });
           if (contrast.progression === 'adaptive') {
-            const nextLogCS = clamp(Number((contrast.logCS + 0.15).toFixed(2)), 0, 3.0);
-            // Once past logCS 2.25, also shrink letter size gradually for extra challenge
+            const step = advanceStaircase(
+              staircase,
+              contrast.logCS,
+              true,
+              (lv) => clamp(Number((lv + 0.15).toFixed(2)), 0, 3.0),
+              (lv) => clamp(Number((lv - 0.15).toFixed(2)), 0, 3.0),
+              { downCount: 2, targetReversals: 6 }
+            );
+            setStaircase(step.state);
             const nextLetter =
-              nextLogCS >= 2.4 && contrast.letterLogMAR > 0.2
+              step.nextLevel >= 2.4 && contrast.letterLogMAR > 0.2
                 ? Number((contrast.letterLogMAR - 0.1).toFixed(1))
                 : contrast.letterLogMAR;
-            const nextCfg = { ...contrast, logCS: nextLogCS, letterLogMAR: nextLetter };
+            const nextCfg = { ...contrast, logCS: step.nextLevel, letterLogMAR: nextLetter };
             setContrast(nextCfg);
             generateContrastStimulus(nextCfg);
+            if (step.state.complete && !staircase.complete) {
+              const th = getStaircaseThreshold(step.state, 4);
+              showToast(`Contrast complete (6 rev)! Avg: ${th ? th.threshold.toFixed(2) : ''} logCS — tap Save.`);
+            }
           } else {
             generateContrastStimulus();
           }
@@ -851,10 +1032,22 @@ export default function App() {
           playSound('wrong', settings.soundEnabled);
           setFeedback({ correct: false, text: `Was ${contrastText}`, ts: Date.now() });
           if (contrast.progression === 'adaptive') {
-            const nextLogCS = clamp(Number((contrast.logCS - 0.15).toFixed(2)), 0, 3.0);
-            const nextCfg = { ...contrast, logCS: nextLogCS };
+            const step = advanceStaircase(
+              staircase,
+              contrast.logCS,
+              false,
+              (lv) => clamp(Number((lv + 0.15).toFixed(2)), 0, 3.0),
+              (lv) => clamp(Number((lv - 0.15).toFixed(2)), 0, 3.0),
+              { downCount: 2, targetReversals: 6 }
+            );
+            setStaircase(step.state);
+            const nextCfg = { ...contrast, logCS: step.nextLevel };
             setContrast(nextCfg);
             generateContrastStimulus(nextCfg);
+            if (step.state.complete && !staircase.complete) {
+              const th = getStaircaseThreshold(step.state, 4);
+              showToast(`Contrast complete (6 rev)! Avg: ${th ? th.threshold.toFixed(2) : ''} logCS — tap Save.`);
+            }
           } else {
             generateContrastStimulus();
           }
@@ -954,31 +1147,98 @@ export default function App() {
               ? false
               : val.length > 0 && Number.isFinite(parsedDeg) && parsedDeg === gabor.orientationDeg;
         setTrialCount((c) => c + 1);
+        const targetRev = gabor.subMode === 'csf' ? 4 : 6;
+        const step = advanceStaircase(
+          staircase,
+          gabor.contrastPct,
+          ok,
+          (lv) => Math.max(0.1, Number((lv * 0.72).toFixed(2))),
+          (lv) => Math.min(100, Number((lv * 1.32).toFixed(2))),
+          { downCount: 2, targetReversals: targetRev }
+        );
         if (ok) {
           setCorrectCount((c) => c + 1);
           setStreak((s) => s + 1);
           setBestGaborPct((b) => (b === null ? gabor.contrastPct : Math.min(b, gabor.contrastPct)));
           playSound('correct', settings.soundEnabled);
           setFeedback({ correct: true, text: 'Correct tilt!', ts: Date.now() });
-          const next = {
-            ...gabor,
-            contrastPct: Math.max(0.1, Number((gabor.contrastPct * 0.72).toFixed(2))),
-            orientationDeg: pickRandom(GABOR_ORIENTS),
-          };
-          setGabor(next);
-          triggerGaborFlash(next);
         } else {
           setStreak(0);
           playSound('wrong', settings.soundEnabled);
           setFeedback({ correct: false, text: `Was ${gabor.orientationDeg}°`, ts: Date.now() });
+        }
+        if (gabor.subMode === 'csf' && step.state.complete) {
+          const th = getStaircaseThreshold(step.state, 3);
+          const pct = Number((th?.threshold ?? gabor.contrastPct).toFixed(2));
+          const freq = CSF_FREQUENCIES_CPD[csfIdx] ?? gabor.spatialFreqCpd;
+          const nextRes = [...csfResults, { freq, pct }];
+          setCsfResults(nextRes);
+          setStaircase(createStaircaseState());
+          if (csfIdx + 1 < CSF_FREQUENCIES_CPD.length) {
+            const nextIdx = csfIdx + 1;
+            const nextFreq = CSF_FREQUENCIES_CPD[nextIdx];
+            setCsfIdx(nextIdx);
+            const nextCfg = { ...gabor, spatialFreqCpd: nextFreq, contrastPct: 35, orientationDeg: pickRandom(GABOR_ORIENTS) };
+            setGabor(nextCfg);
+            triggerGaborFlash(nextCfg);
+            showToast(`${freq} cpd done (${pct}%) → Now ${nextFreq} cpd!`);
+          } else {
+            showToast('All 5 CSF frequencies done! Tap Save to plot curve.');
+            setGabor({ ...gabor, orientationDeg: pickRandom(GABOR_ORIENTS) });
+          }
+        } else {
+          setStaircase(step.state);
           const next = {
             ...gabor,
-            contrastPct: Math.min(100, Number((gabor.contrastPct * 1.28).toFixed(2))),
+            contrastPct: step.nextLevel,
             orientationDeg: pickRandom(GABOR_ORIENTS),
           };
           setGabor(next);
           triggerGaborFlash(next);
+          if (step.state.complete && !staircase.complete) {
+            const th = getStaircaseThreshold(step.state, 4);
+            showToast(`Gabor complete (6 rev)! Avg: ${th ? th.threshold.toFixed(2) : ''}% — tap Save.`);
+          }
         }
+      } else if (activeMode === 'vernier') {
+        const expected =
+          vernier.barOrientation === 'vertical'
+            ? vernierSign < 0 ? 'left' : 'right'
+            : vernierSign < 0 ? 'up' : 'down';
+        const ok =
+          forceResult === 'correct'
+            ? true
+            : forceResult === 'wrong' || forceResult === 'skip'
+              ? false
+              : val === expected;
+        setTrialCount((c) => c + 1);
+        if (ok) {
+          setCorrectCount((c) => c + 1);
+          setStreak((s) => s + 1);
+          playSound('correct', settings.soundEnabled);
+          setFeedback({ correct: true, text: `Correct! (${expected.toUpperCase()})`, ts: Date.now() });
+        } else {
+          setStreak(0);
+          playSound('wrong', settings.soundEnabled);
+          setFeedback({ correct: false, text: `Shifted ${expected.toUpperCase()}`, ts: Date.now() });
+        }
+        if (vernier.progression === 'adaptive') {
+          const step = advanceStaircase(
+            staircase,
+            vernier.offsetArcmin,
+            ok,
+            (lv) => Math.max(0.05, Number((lv * 0.72).toFixed(2))),
+            (lv) => Math.min(15, Number((lv * 1.32).toFixed(2))),
+            { downCount: 2, targetReversals: 6 }
+          );
+          setStaircase(step.state);
+          setVernier((prev) => ({ ...prev, offsetArcmin: step.nextLevel }));
+          if (step.state.complete && !staircase.complete) {
+            const th = getStaircaseThreshold(step.state, 4);
+            showToast(`Vernier complete (6 rev)! Avg: ${th ? th.threshold.toFixed(2) : ''}′ — tap Save.`);
+          }
+        }
+        setVernierSign(Math.random() < 0.5 ? -1 : 1);
       } else if (activeMode === 'crowding') {
         const expected = (crowding.mode === 'flanked' ? crowdText[1] : crowdText).toLowerCase();
         const ok =
@@ -1092,11 +1352,12 @@ export default function App() {
       isRunning: !isPaused,
       feedback,
       canStepSize:
-        activeMode === 'acuity' ||
+        (activeMode === 'acuity' && acuity.optotypeSet !== 'etdrs') ||
         activeMode === 'contrast' ||
         activeMode === 'legibility' ||
         activeMode === 'near-reading' ||
         activeMode === 'gabor' ||
+        activeMode === 'vernier' ||
         activeMode === 'accommodative' ||
         activeMode === 'crowding' ||
         (activeMode === 'astigmatism' && astigmatism.subMode === 'duochrome'),
@@ -1109,19 +1370,51 @@ export default function App() {
         activeMode === 'break-coach' ||
         (activeMode === 'saccades' && saccades.subMode === 'pursuit'),
       canNext:
-        activeMode === 'acuity' ||
+        (activeMode === 'acuity' && acuity.optotypeSet !== 'etdrs') ||
         activeMode === 'contrast' ||
         activeMode === 'gabor' ||
+        activeMode === 'vernier' ||
         activeMode === 'color-vision' ||
         activeMode === 'saccades' ||
         activeMode === 'peripheral' ||
         activeMode === 'crowding' ||
         activeMode === 'flash-memory' ||
         activeMode === 'accommodative',
+      staircase:
+        (activeMode === 'acuity' && acuity.progression === 'adaptive' && acuity.optotypeSet !== 'etdrs') ||
+        (activeMode === 'contrast' && contrast.progression === 'adaptive') ||
+        activeMode === 'gabor' ||
+        (activeMode === 'vernier' && vernier.progression === 'adaptive')
+          ? {
+              reversals: staircase.reversals.length,
+              targetReversals: activeMode === 'gabor' && gabor.subMode === 'csf' ? 4 : 6,
+              downStreak: staircase.downStreak,
+              complete: staircase.complete,
+            }
+          : undefined,
+      checkup:
+        checkupSteps && checkupSteps[checkupIdx]
+          ? {
+              active: true,
+              stepIndex: checkupIdx,
+              totalSteps: checkupSteps.length,
+              stepLabel: checkupSteps[checkupIdx].label,
+            }
+          : undefined,
     };
 
     switch (activeMode) {
       case 'acuity': {
+        if (acuity.optotypeSet === 'etdrs') {
+          const score = computeEtdrsLogMAR(etdrsCorrect.size);
+          return {
+            ...base,
+            kind: 'reading',
+            promptLabel: 'ETDRS Wall Chart',
+            subLabel: 'Tap letters read on Display screen (0.02 LogMAR each)',
+            currentMetric: `${logMARToSnellen20(score)} (${etdrsCorrect.size}/70)`,
+          };
+        }
         const multi = acuityItems.length > 1;
         return {
           ...base,
@@ -1232,9 +1525,21 @@ export default function App() {
         return {
           ...base,
           kind: 'gabor',
-          promptLabel: 'Gabor Stripe Orientation',
+          promptLabel: gabor.subMode === 'csf' ? `CSF Sweep (${csfIdx + 1}/5 · ${gabor.spatialFreqCpd} cpd)` : 'Gabor Stripe Orientation',
           answerKey: `${gabor.orientationDeg}°`,
           currentMetric: `${gabor.contrastPct.toFixed(1)}%`,
+        };
+      case 'vernier':
+        return {
+          ...base,
+          kind: 'vernier',
+          promptLabel: vernier.barOrientation === 'vertical' ? 'Which way is TOP bar shifted?' : 'Which way is LEFT bar shifted?',
+          subLabel: `${vernier.progression === 'adaptive' ? '2-down/1-up staircase' : 'Manual explore'}`,
+          answerKey:
+            vernier.barOrientation === 'vertical'
+              ? vernierSign < 0 ? 'LEFT' : 'RIGHT'
+              : vernierSign < 0 ? 'UP' : 'DOWN',
+          currentMetric: `${vernier.offsetArcmin.toFixed(2)}′`,
         };
       case 'crowding':
         return {
@@ -1283,19 +1588,26 @@ export default function App() {
     astigmatism.subMode,
     breakCoach.exercise,
     breakRemSec,
+    checkupIdx,
+    checkupSteps,
     colorVision.plateIndex,
     contrast.logCS,
     contrast.mode,
+    contrast.progression,
     contrastText,
     correctCount,
     crowdText,
     crowding.mode,
+    csfIdx,
+    etdrsCorrect.size,
     feedback,
     flashAnswer,
     flashMemory.contentType,
     flashMemory.exposureMs,
     gabor.contrastPct,
     gabor.orientationDeg,
+    gabor.spatialFreqCpd,
+    gabor.subMode,
     isPaused,
     legibility.fontSizePx,
     nearReading.jaegerIndex,
@@ -1304,8 +1616,15 @@ export default function App() {
     peripheral.symbolType,
     saccadeTarget.dir,
     saccades.subMode,
+    staircase.complete,
+    staircase.downStreak,
+    staircase.reversals.length,
     streak,
     trialCount,
+    vernier.barOrientation,
+    vernier.offsetArcmin,
+    vernier.progression,
+    vernierSign,
   ]);
 
   // Unified config patcher (resets trial counters whenever a score-changing variant changes)
@@ -1316,6 +1635,9 @@ export default function App() {
     setBestLogMAR(null);
     setBestLogCS(null);
     setBestGaborPct(null);
+    setStaircase(createStaircaseState());
+    setCsfIdx(0);
+    setCsfResults([]);
     setFeedback(null);
     sessionStartRef.current = Date.now();
     if (notice) showToast(notice);
@@ -1332,7 +1654,13 @@ export default function App() {
             ('directions8' in patch && patch.directions8 !== p.directions8);
           if (variantChanged) {
             resetRunCounters('Optotype changed — score reset');
-            generateAcuityStimulus(next);
+            if (next.optotypeSet === 'etdrs') {
+              etdrsSeedRef.current += 1;
+              setEtdrsRows(generateEtdrsChart(etdrsSeedRef.current));
+              setEtdrsCorrect(new Set());
+            } else {
+              generateAcuityStimulus(next);
+            }
           }
           return next;
         });
@@ -1406,7 +1734,24 @@ export default function App() {
       case 'gabor':
         setGabor((p) => {
           const next = { ...p, ...patch };
-          if ('flashMs' in patch) triggerGaborFlash(next);
+          if ('subMode' in patch && patch.subMode !== p.subMode) {
+            resetRunCounters(next.subMode === 'csf' ? 'CSF 5-freq sweep started' : 'Single Gabor mode');
+            if (next.subMode === 'csf') {
+              next.spatialFreqCpd = CSF_FREQUENCIES_CPD[0];
+              next.contrastPct = 35;
+            }
+          }
+          if ('flashMs' in patch || 'subMode' in patch) triggerGaborFlash(next);
+          return next;
+        });
+        break;
+      case 'vernier':
+        setVernier((p) => {
+          const next = { ...p, ...patch };
+          if ('barOrientation' in patch && patch.barOrientation !== p.barOrientation) {
+            resetRunCounters('Bar orientation changed — score reset');
+            setVernierSign(Math.random() < 0.5 ? -1 : 1);
+          }
           return next;
         });
         break;
@@ -1476,6 +1821,7 @@ export default function App() {
       else if (activeMode === 'legibility') setLegibility((p) => ({ ...p, fontSizePx: clamp(p.fontSizePx + (p.fontSizePx < 12 ? 1 : 6), 2, 180) }));
       else if (activeMode === 'near-reading') setNearReading((p) => ({ ...p, jaegerIndex: clamp(p.jaegerIndex + 1, 0, JAEGER_LEVELS.length - 1) }));
       else if (activeMode === 'gabor') setGabor((p) => ({ ...p, contrastPct: clamp(p.contrastPct + 5, 0.1, 100) }));
+      else if (activeMode === 'vernier') setVernier((p) => ({ ...p, offsetArcmin: clamp(Number((p.offsetArcmin * 1.3).toFixed(2)), 0.05, 15) }));
       else if (activeMode === 'accommodative') setAccommodative((p) => ({ ...p, logMAR: clamp(Number((p.logMAR + 0.1).toFixed(1)), -0.2, 1.0) }));
       else if (activeMode === 'crowding') setCrowding((p) => ({ ...p, logMAR: clamp(Number((p.logMAR + 0.1).toFixed(1)), -0.3, 1.0) }));
       else if (activeMode === 'astigmatism' && astigmatism.subMode === 'duochrome') setAstigmatism((p) => ({ ...p, duoLogMAR: clamp(Number((p.duoLogMAR + 0.1).toFixed(1)), -0.1, 1.0) }));
@@ -1485,6 +1831,7 @@ export default function App() {
       else if (activeMode === 'legibility') setLegibility((p) => ({ ...p, fontSizePx: clamp(p.fontSizePx - (p.fontSizePx <= 12 ? 1 : 6), 2, 180) }));
       else if (activeMode === 'near-reading') setNearReading((p) => ({ ...p, jaegerIndex: clamp(p.jaegerIndex - 1, 0, JAEGER_LEVELS.length - 1) }));
       else if (activeMode === 'gabor') setGabor((p) => ({ ...p, contrastPct: clamp(Number((p.contrastPct * 0.7).toFixed(2)), 0.1, 100) }));
+      else if (activeMode === 'vernier') setVernier((p) => ({ ...p, offsetArcmin: clamp(Number((p.offsetArcmin * 0.72).toFixed(2)), 0.05, 15) }));
       else if (activeMode === 'accommodative') setAccommodative((p) => ({ ...p, logMAR: clamp(Number((p.logMAR - 0.1).toFixed(1)), -0.2, 1.0) }));
       else if (activeMode === 'crowding') setCrowding((p) => ({ ...p, logMAR: clamp(Number((p.logMAR - 0.1).toFixed(1)), -0.3, 1.0) }));
       else if (activeMode === 'astigmatism' && astigmatism.subMode === 'duochrome') setAstigmatism((p) => ({ ...p, duoLogMAR: clamp(Number((p.duoLogMAR - 0.1).toFixed(1)), -0.1, 1.0) }));
@@ -1492,6 +1839,7 @@ export default function App() {
       if (activeMode === 'acuity') generateAcuityStimulus();
       else if (activeMode === 'contrast') generateContrastStimulus();
       else if (activeMode === 'gabor') triggerGaborFlash();
+      else if (activeMode === 'vernier') setVernierSign(Math.random() < 0.5 ? -1 : 1);
       else if (activeMode === 'color-vision') {
         setColorVisionDone(false);
         setColorVision((p) => ({ ...p, plateIndex: (p.plateIndex + 1) % activePlates.length }));
@@ -1639,6 +1987,7 @@ export default function App() {
       crowding,
       breakCoach,
       flashMemory,
+      vernier,
       distanceTarget: distanceTargetMeta,
       updatedAt: Date.now(),
     }),
@@ -1662,6 +2011,7 @@ export default function App() {
       prompt,
       saccades,
       settings.activeEye,
+      vernier,
     ]
   );
 
@@ -1697,8 +2047,21 @@ export default function App() {
 
   // Keyboard shortcuts for Solo mode on Display (scoped strictly to active prompt kind!)
   useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
+      if (e.key === '?') {
+        e.preventDefault();
+        setShowShortcuts((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, []);
+
+  useEffect(() => {
     if (role !== 'display' || !activeMode) return;
-    const isDirectional = prompt.kind === 'direction4' || prompt.kind === 'direction8';
+    const isDirectional = prompt.kind === 'direction4' || prompt.kind === 'direction8' || prompt.kind === 'vernier';
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
@@ -1717,11 +2080,45 @@ export default function App() {
       } else if (e.key === ' ' && prompt.canNext) {
         e.preventDefault();
         handleControl('next');
+      } else if ((e.key === '+' || e.key === '=') && prompt.canStepSize) {
+        e.preventDefault();
+        handleControl('step-up');
+      } else if ((e.key === '-' || e.key === '_') && prompt.canStepSize) {
+        e.preventDefault();
+        handleControl('step-down');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeMode, handleAnswer, handleControl, prompt.canNext, prompt.kind, role]);
+  }, [activeMode, handleAnswer, handleControl, prompt.canNext, prompt.canStepSize, prompt.kind, role]);
+
+  // Gamepad / Bluetooth controller polling (edge-triggered, zero spam)
+  const gamepadPrevRef = useRef<boolean[]>([]);
+  useEffect(() => {
+    if (role !== 'display' || !activeMode || !navigator.getGamepads) return;
+    let raf = 0;
+    const poll = () => {
+      raf = requestAnimationFrame(poll);
+      const pads = navigator.getGamepads();
+      const pad = pads.find(Boolean);
+      if (!pad) return;
+      const pressed = pad.buttons.map((b) => Boolean(b?.pressed));
+      const prev = gamepadPrevRef.current;
+      const justPressed = (idx: number) => pressed[idx] && !prev[idx];
+      if (justPressed(12)) handleAnswer('up');
+      else if (justPressed(13)) handleAnswer('down');
+      else if (justPressed(14)) handleAnswer('left');
+      else if (justPressed(15)) handleAnswer('right');
+      else if (justPressed(0) && prompt.canNext) handleControl('next');
+      else if (justPressed(1)) handleAnswer('cant-see');
+      else if (justPressed(4) && prompt.canStepSize) handleControl('step-down');
+      else if (justPressed(5) && prompt.canStepSize) handleControl('step-up');
+      else if (justPressed(9)) handleControl('finish');
+      gamepadPrevRef.current = pressed;
+    };
+    raf = requestAnimationFrame(poll);
+    return () => cancelAnimationFrame(raf);
+  }, [activeMode, handleAnswer, handleControl, prompt.canNext, prompt.canStepSize, role]);
 
   const remoteUrl = useMemo(
     () => (roomCode ? buildRemoteJoinUrl(roomCode, relayBrokerIdx, roomSecret) : ''),
@@ -1740,23 +2137,25 @@ export default function App() {
   // ==================== REMOTE ROLE ====================
   if (role === 'remote') {
     return (
-      <RemoteView
-        initialCode={initialUrl.code}
-        initialBrokerIndex={initialUrl.brokerIndex}
-        initialSecretToken={initialUrl.secretToken}
-        connectionStatus={connStatus}
-        statusDetail={connDetail}
-        latencyMs={latencyMs}
-        snapshot={remoteSnapshot}
-        soundEnabled={settings.soundEnabled}
-        hapticsEnabled={settings.hapticsEnabled}
-        onToggleSound={() => setSettings((s) => ({ ...s, soundEnabled: !s.soundEnabled }))}
-        onToggleHaptics={() => setSettings((s) => ({ ...s, hapticsEnabled: !s.hapticsEnabled }))}
-        onConnect={connectRemote}
-        onDisconnect={goHome}
-        onSend={(msg) => peerRef.current?.send(msg)}
-        onGoHome={goHome}
-      />
+      <Suspense fallback={<div className="min-h-dvh bg-black text-white flex items-center justify-center font-mono text-xs uppercase tracking-widest">Loading Remote…</div>}>
+        <RemoteView
+          initialCode={initialUrl.code}
+          initialBrokerIndex={initialUrl.brokerIndex}
+          initialSecretToken={initialUrl.secretToken}
+          connectionStatus={connStatus}
+          statusDetail={connDetail}
+          latencyMs={latencyMs}
+          snapshot={remoteSnapshot}
+          soundEnabled={settings.soundEnabled}
+          hapticsEnabled={settings.hapticsEnabled}
+          onToggleSound={() => setSettings((s) => ({ ...s, soundEnabled: !s.soundEnabled }))}
+          onToggleHaptics={() => setSettings((s) => ({ ...s, hapticsEnabled: !s.hapticsEnabled }))}
+          onConnect={connectRemote}
+          onDisconnect={goHome}
+          onSend={(msg) => peerRef.current?.send(msg)}
+          onGoHome={goHome}
+        />
+      </Suspense>
     );
   }
 
@@ -1780,6 +2179,13 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1.5 font-mono">
+              <button
+                onClick={() => setShowCheckup(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-black text-white dark:bg-white dark:text-black text-[10px] font-bold uppercase tracking-wider hover:opacity-80 transition"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Checkup</span>
+              </button>
               <button
                 onClick={() => setShowCalibration(true)}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-black dark:border-white text-[10px] font-bold uppercase tracking-wider hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition"
@@ -1842,7 +2248,7 @@ export default function App() {
           <section className="grid grid-cols-1 lg:grid-cols-12 border border-black dark:border-white corner-ticks">
             <div className="lg:col-span-8 p-6 sm:p-10 space-y-6 optical-grid-bg border-b lg:border-b-0 lg:border-r border-black dark:border-white">
               <div className="flex flex-wrap items-center gap-3 text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">
-                <span>+ 14 SPECIMENS</span>
+                <span>+ 15 SPECIMENS</span>
                 <span>/</span>
                 <span>LOGMAR -0.5 → 1.0</span>
                 <span>/</span>
@@ -1923,7 +2329,7 @@ export default function App() {
           {/* Vision Tests Specimen Ledger (01–07) */}
           <section className="space-y-4">
             <div className="flex items-end justify-between border-b-2 border-black dark:border-white pb-2">
-              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">01–07 // Vision Testing</h2>
+              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">01–08 // Vision Testing</h2>
               <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">Diagnostic Suite</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-black dark:border-white">
@@ -1964,7 +2370,7 @@ export default function App() {
           {/* Eye Training Specimen Ledger (08–14) */}
           <section className="space-y-4">
             <div className="flex items-end justify-between border-b-2 border-black dark:border-white pb-2">
-              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">08–14 // Eye Training</h2>
+              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">09–15 // Eye Training</h2>
               <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-neutral-500">Perceptual Drills</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-black dark:border-white">
@@ -2009,6 +2415,7 @@ export default function App() {
           </div>
         </footer>
 
+        <Suspense fallback={null}>
         {showCalibration && (
           <CalibrationModal
             calibration={calibration}
@@ -2020,6 +2427,32 @@ export default function App() {
             onClose={() => setShowCalibration(false)}
           />
         )}
+        {showCheckup && (
+          <CheckupModal
+            onStartPreset={(steps, name) => {
+              setShowCheckup(false);
+              setCheckupSteps(steps);
+              setCheckupIdx(0);
+              setCheckupName(name);
+              startDisplayHost();
+              const first = steps[0];
+              setSettings((s) => ({ ...s, activeEye: first.eye }));
+              if (first.mode === 'distance-target') setShowDistanceTarget(true);
+              else startMode(first.mode);
+            }}
+            onClose={() => setShowCheckup(false)}
+          />
+        )}
+        {showReport && (
+          <PrintableReport
+            profile={profiles.find((p) => p.id === settings.activeProfileId)}
+            sessions={sessions.filter((s) => s.profileId === settings.activeProfileId)}
+            calibration={calibration}
+            reportTitle={checkupName ? `${checkupName} Report` : 'Visual Screening Report'}
+            onClose={() => setShowReport(false)}
+          />
+        )}
+        {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
         {showAnalytics && (
           <AnalyticsModal
             profiles={profiles}
@@ -2050,9 +2483,14 @@ export default function App() {
               setCalibration(loadCalibration());
               setSettings(loadSettings());
             }}
+            onOpenReport={() => {
+              setShowAnalytics(false);
+              setShowReport(true);
+            }}
             onClose={() => setShowAnalytics(false)}
           />
         )}
+        </Suspense>
       </div>
     );
   }
@@ -2142,6 +2580,21 @@ export default function App() {
             TTS
           </button>
           <button
+            onClick={() => setShowCheckup(true)}
+            className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 border border-black dark:border-white text-[10px] font-bold uppercase hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black"
+            title="Start Guided Checkup wizard"
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            Checkup
+          </button>
+          <button
+            onClick={() => setShowShortcuts(true)}
+            className="hidden sm:inline-flex p-1.5 border border-neutral-400 dark:border-neutral-700 hover:border-black dark:hover:border-white"
+            title="Keyboard shortcuts & Gamepad (?)"
+          >
+            <Keyboard className="w-4 h-4" />
+          </button>
+          <button
             onClick={() => setShowAnalytics(true)}
             className="p-1.5 border border-neutral-400 dark:border-neutral-700 hover:border-black dark:hover:border-white"
             title="Progress & Profiles"
@@ -2166,6 +2619,58 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {/* Active Guided Checkup Wizard Bar */}
+      {checkupSteps && checkupSteps[checkupIdx] && (
+        <div className="no-print bg-black text-white dark:bg-white dark:text-black px-4 py-2 font-mono text-xs flex flex-wrap items-center justify-between gap-2 border-b border-black dark:border-white">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="bg-white text-black dark:bg-black dark:text-white px-2 py-0.5 text-[10px] font-black uppercase shrink-0">
+              {checkupName} · {checkupIdx + 1}/{checkupSteps.length}
+            </span>
+            <span className="font-bold uppercase">{checkupSteps[checkupIdx].label}</span>
+            <span className="hidden md:inline opacity-75 text-[11px]">— {checkupSteps[checkupIdx].instruction}</span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {checkupSteps[checkupIdx].mode === 'distance-target' ? (
+              <button
+                onClick={() => {
+                  const nextIdx = checkupIdx + 1;
+                  setShowDistanceTarget(false);
+                  if (nextIdx >= checkupSteps.length) {
+                    setCheckupSteps(null);
+                    setShowReport(true);
+                  } else {
+                    const nxt = checkupSteps[nextIdx];
+                    setCheckupIdx(nextIdx);
+                    setSettings((s) => ({ ...s, activeEye: nxt.eye }));
+                    if (nxt.mode === 'distance-target') setShowDistanceTarget(true);
+                    else startMode(nxt.mode);
+                  }
+                }}
+                className="px-3 py-1 bg-white text-black dark:bg-black dark:text-white text-[10px] font-bold uppercase"
+              >
+                Next Step →
+              </button>
+            ) : (
+              <button
+                onClick={finishAndSaveSession}
+                className="px-3 py-1 bg-white text-black dark:bg-black dark:text-white text-[10px] font-bold uppercase"
+              >
+                Save &amp; Next →
+              </button>
+            )}
+            <button
+              onClick={() => {
+                setCheckupSteps(null);
+                setShowDistanceTarget(false);
+              }}
+              className="px-2 py-1 border border-current text-[10px] uppercase opacity-75 hover:opacity-100"
+            >
+              Exit
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Content */}
       {!activeMode ? (
@@ -2225,7 +2730,7 @@ export default function App() {
           <div className="lg:col-span-8 space-y-6">
             <div>
               <div className="text-[11px] font-mono font-bold uppercase tracking-[0.25em] border-b border-black dark:border-white pb-1.5 mb-0">
-                01–07 // Vision Testing
+                01–08 // Vision Testing
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 border-l border-black dark:border-white bg-white dark:bg-neutral-950">
                 {MODES_CATALOG.filter((m) => m.category === 'test').map((m, idx) => {
@@ -2251,7 +2756,7 @@ export default function App() {
             </div>
             <div>
               <div className="text-[11px] font-mono font-bold uppercase tracking-[0.25em] border-b border-black dark:border-white pb-1.5 mb-0">
-                08–14 // Eye Training
+                09–15 // Eye Training
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 border-l border-black dark:border-white bg-white dark:bg-neutral-950">
                 {MODES_CATALOG.filter((m) => m.category === 'train').map((m, idx) => {
@@ -2263,7 +2768,7 @@ export default function App() {
                       className="group text-left p-4 border-r border-b border-black dark:border-white hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition flex flex-col justify-between gap-4 min-h-[112px]"
                     >
                       <div className="flex items-start justify-between">
-                        <span className="text-xl font-mono font-black opacity-30 group-hover:opacity-100">{String(idx + 8).padStart(2, '0')}</span>
+                        <span className="text-xl font-mono font-black opacity-30 group-hover:opacity-100">{String(idx + 9).padStart(2, '0')}</span>
                         <Icon className="w-4 h-4 opacity-70" />
                       </div>
                       <div>
@@ -2286,12 +2791,41 @@ export default function App() {
                 config={acuity}
                 calibration={calibration}
                 currentItems={acuityItems}
+                etdrsRows={etdrsRows}
+                etdrsCorrect={etdrsCorrect}
+                onToggleEtdrsLetter={(key) =>
+                  setEtdrsCorrect((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(key)) next.delete(key);
+                    else next.add(key);
+                    return next;
+                  })
+                }
+                onToggleEtdrsRow={(rIdx) =>
+                  setEtdrsCorrect((prev) => {
+                    const next = new Set(prev);
+                    const keys = (etdrsRows[rIdx]?.letters ?? []).map((_, c) => `${rIdx}-${c}`);
+                    const allSet = keys.every((k) => next.has(k));
+                    for (const k of keys) {
+                      if (allSet) next.delete(k);
+                      else next.add(k);
+                    }
+                    return next;
+                  })
+                }
                 onSetDistance={(m) => {
                   const next = { ...calibration, distanceMeters: m, updatedAt: Date.now() };
                   setCalibration(next);
                   saveCalibration(next);
                   showToast(`Viewing distance set to ${m.toFixed(1)} m`);
                 }}
+              />
+            )}
+            {activeMode === 'vernier' && (
+              <VernierDisplayView
+                config={vernier}
+                calibration={calibration}
+                offsetSign={vernierSign}
               />
             )}
             {activeMode === 'contrast' && (
@@ -2369,7 +2903,12 @@ export default function App() {
               />
             )}
             {activeMode === 'gabor' && (
-              <GaborDisplayView config={gabor} calibration={calibration} visible={gaborVisible} />
+              <GaborDisplayView
+                config={gabor}
+                calibration={calibration}
+                visible={gaborVisible}
+                csfLabel={gabor.subMode === 'csf' ? `CSF ${csfIdx + 1}/5 · ${gabor.spatialFreqCpd} CPD` : undefined}
+              />
             )}
             {activeMode === 'crowding' && (
               <TrainCrowdingView
@@ -2437,6 +2976,7 @@ export default function App() {
               crowding={crowding}
               breakCoach={breakCoach}
               flashMemory={flashMemory}
+              vernier={vernier}
               onPatch={patchSection}
               onAnswer={(v) => handleAnswer(v)}
               onReset={() => startMode(activeMode)}
@@ -2542,6 +3082,7 @@ export default function App() {
         </div>
       )}
 
+      <Suspense fallback={null}>
       {showCalibration && (
         <CalibrationModal
           calibration={calibration}
@@ -2564,6 +3105,31 @@ export default function App() {
           onClose={() => setShowDistanceTarget(false)}
         />
       )}
+      {showCheckup && (
+        <CheckupModal
+          onStartPreset={(steps, name) => {
+            setShowCheckup(false);
+            setCheckupSteps(steps);
+            setCheckupIdx(0);
+            setCheckupName(name);
+            const first = steps[0];
+            setSettings((s) => ({ ...s, activeEye: first.eye }));
+            if (first.mode === 'distance-target') setShowDistanceTarget(true);
+            else startMode(first.mode);
+          }}
+          onClose={() => setShowCheckup(false)}
+        />
+      )}
+      {showReport && (
+        <PrintableReport
+          profile={profiles.find((p) => p.id === settings.activeProfileId)}
+          sessions={sessions.filter((s) => s.profileId === settings.activeProfileId)}
+          calibration={calibration}
+          reportTitle={checkupName ? `${checkupName} Report` : 'Visual Screening Report'}
+          onClose={() => setShowReport(false)}
+        />
+      )}
+      {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
       {showAnalytics && (
         <AnalyticsModal
           profiles={profiles}
@@ -2594,9 +3160,14 @@ export default function App() {
             setCalibration(loadCalibration());
             setSettings(loadSettings());
           }}
+          onOpenReport={() => {
+            setShowAnalytics(false);
+            setShowReport(true);
+          }}
           onClose={() => setShowAnalytics(false)}
         />
       )}
+      </Suspense>
     </div>
   );
 }

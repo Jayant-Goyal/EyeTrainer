@@ -9,6 +9,7 @@ import {
   Direction8,
   LegibilityConfig,
   NearReadingConfig,
+  VernierConfig,
 } from '../../types';
 import {
   contrastColorPair,
@@ -29,14 +30,40 @@ import { LandoltCSvg, LetterOptotype, TumblingESvg } from '../optotypes/Optotype
 import { DitheredContrastCanvas } from '../optotypes/DitheredContrastCanvas';
 import { IshiharaPlateCanvas } from '../optotypes/IshiharaPlateCanvas';
 import { AstigmatismClockDial, DuochromeChart } from '../optotypes/AstigmatismVisual';
+import { VernierCanvas } from '../optotypes/VernierCanvas';
+import { EtdrsWallChart, type EtdrsRow } from '../optotypes/EtdrsWallChart';
 
 export const AcuityDisplayView: React.FC<{
   config: AcuityConfig;
   calibration: CalibrationData;
   currentItems: string[];
   onSetDistance?: (meters: number) => void;
-}> = ({ config, calibration, currentItems, onSetDistance }) => {
+  etdrsRows?: EtdrsRow[];
+  etdrsCorrect?: Set<string>;
+  onToggleEtdrsLetter?: (key: string) => void;
+  onToggleEtdrsRow?: (rowIdx: number) => void;
+}> = ({
+  config,
+  calibration,
+  currentItems,
+  onSetDistance,
+  etdrsRows,
+  etdrsCorrect,
+  onToggleEtdrsLetter,
+  onToggleEtdrsRow,
+}) => {
   const win = useWindowSize();
+  if (config.optotypeSet === 'etdrs' && etdrsRows && etdrsCorrect && onToggleEtdrsLetter && onToggleEtdrsRow) {
+    return (
+      <EtdrsWallChart
+        rows={etdrsRows}
+        calibration={calibration}
+        markedCorrect={etdrsCorrect}
+        onToggleLetter={onToggleEtdrsLetter}
+        onToggleRow={onToggleEtdrsRow}
+      />
+    );
+  }
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const heightPx = optotypeHeightPx(config.logMAR, calibration.distanceMeters, calibration.pxPerMm);
   const heightMm = optotypeHeightMm(config.logMAR, calibration.distanceMeters);
@@ -133,7 +160,7 @@ export const ContrastDisplayView: React.FC<{
   const win = useWindowSize();
   const precision = useDisplayPrecision();
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  const pair = contrastColorPair(config.logCS, config.inverted);
+  const pair = contrastColorPair(config.logCS, config.inverted, calibration.gamma ?? 2.2);
   const preset = FONT_PRESETS.find((f) => f.id === config.fontPreset) ?? FONT_PRESETS[0];
   const capPx = optotypeHeightPx(config.letterLogMAR, calibration.distanceMeters, calibration.pxPerMm);
   const maxByScreen = Math.min(win.width * 0.65, win.height * 0.52, 240);
@@ -302,7 +329,12 @@ export const ColorVisionDisplayView: React.FC<{
       <div className="text-xs font-bold uppercase tracking-widest text-slate-500">
         Plate {idx + 1} of {plates.length} · {plate.type === 'control' ? 'Control' : plate.type === 'tritan' ? 'Blue-Yellow (Tritan)' : 'Red-Green'}
       </div>
-      <IshiharaPlateCanvas plate={plate} sizePx={plateSize} />
+      <IshiharaPlateCanvas
+        plate={plate}
+        sizePx={plateSize}
+        density={config.density}
+        seedOffset={config.seedOffset}
+      />
       <p className="text-xs text-slate-500 max-w-md text-center">
         View straight-on in even lighting with Night Shift / blue-light filters disabled. Enter the number seen (or &quot;Nothing&quot;) on your remote.
       </p>
@@ -517,6 +549,31 @@ export const AmslerDisplayView: React.FC<{
         {config.markedCells.length > 0 && (
           <span className="ml-2 font-bold bg-black text-white px-1.5 py-0.5">{config.markedCells.length} MARKED</span>
         )}
+      </div>
+    </div>
+  );
+};
+
+export const VernierDisplayView: React.FC<{
+  config: VernierConfig;
+  calibration: CalibrationData;
+  offsetSign: -1 | 1;
+}> = ({ config, calibration, offsetSign }) => {
+  const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+  const pxPerArcmin = ((Math.max(0.2, calibration.distanceMeters) * 1000 * Math.tan(Math.PI / 180)) * calibration.pxPerMm) / 60;
+  const offsetPhysPx = config.offsetArcmin * pxPerArcmin * dpr;
+
+  return (
+    <div className="flex flex-col items-center justify-center w-full h-full bg-white text-black px-6 py-10 pb-20 relative">
+      <VernierCanvas config={config} calibration={calibration} offsetSign={offsetSign} />
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-3 px-4 py-1.5 bg-white border border-black text-xs font-mono text-black max-w-[95%]">
+        <span>
+          OFFSET <strong>{config.offsetArcmin.toFixed(2)}′</strong> ({Math.round(config.offsetArcmin * 60)}″)
+        </span>
+        <span>/</span>
+        <span>{offsetPhysPx.toFixed(2)} PHYS PX (SUB-PX AA)</span>
+        <span>/</span>
+        <span>{config.barOrientation === 'vertical' ? 'TOP BAR ← / →' : 'LEFT BAR ↑ / ↓'}</span>
       </div>
     </div>
   );
